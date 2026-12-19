@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useDialKit } from "../lib/dials";
 import { BalloonWorld, type Body } from "../lib/balloons";

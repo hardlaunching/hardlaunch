@@ -1,3 +1,5 @@
+"use client";
+
 import { useSyncExternalStore } from "react";
 
 // The risograph look: a halftone screen over the sky (drawn by the cloud shader,
@@ -38,7 +40,7 @@ const STORAGE_KEY = "riso";
 const TILE = 256; // specks per side of the repeating grain tile
 
 function load(): RisoSettings {
-  if (!RISO_PANEL) return RISO_DEFAULTS;
+  if (!RISO_PANEL || typeof window === "undefined") return RISO_DEFAULTS;
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
     if (saved && typeof saved === "object") return { ...RISO_DEFAULTS, ...saved };
@@ -118,5 +120,5 @@ export function subscribeRiso(listener: () => void) {
 }
 
 export function useRiso() {
-  return useSyncExternalStore(subscribeRiso, getRiso);
+  return useSyncExternalStore(subscribeRiso, getRiso, () => RISO_DEFAULTS);
 }

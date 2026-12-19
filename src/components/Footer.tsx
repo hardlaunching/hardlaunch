@@ -1,7 +1,9 @@
+"use client";
+
 import { useEffect, useRef } from "react";
-import mark from "../assets/footer-hl.svg";
 import { onHoverOffSfx, onHoverSfx } from "../lib/sfx";
 import { Clouds } from "./Clouds";
+const mark = "/assets/footer-hl.svg";
 
 // The end of the page: the white of the directory dissolves back into the
 // hero's blue through the same clouds, turned upside down, with the big HL

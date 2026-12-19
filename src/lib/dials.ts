@@ -29,4 +29,4 @@ function defaults(config: Config): Config {
 
 const useDefaults = ((_name: string, config: Config) => defaults(config)) as unknown as typeof useLiveDialKit;
 
-export const useDialKit: typeof useLiveDialKit = import.meta.env.DEV ? useLiveDialKit : useDefaults;
+export const useDialKit: typeof useLiveDialKit = process.env.NODE_ENV !== "production" ? useLiveDialKit : useDefaults;

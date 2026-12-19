@@ -1,6 +1,7 @@
+"use client";
+
 import type { ReactNode } from "react";
 import { SkySlot } from "../components/Sky";
-import "./pages.css";
 
 // The top of the blog and about pages: the same sky as the home page's hero
 // (the very same layer, moved here; see Sky.tsx). A post has its title in it;

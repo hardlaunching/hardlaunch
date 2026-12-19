@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef } from "react";
 
 // The blur fades out as the end of the page comes up: full strength while at

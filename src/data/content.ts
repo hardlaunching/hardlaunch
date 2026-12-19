@@ -127,7 +127,9 @@ export const gridThumbnails: Thumbnail[] = [ghost, eigen, tomo, metis, osmosis, 
 // resizing one card means moving its neighbours to keep the gaps.
 export type MediaKind = "video" | "zine" | "site" | "merch" | "polaroid" | "placeholder";
 
-export type MediaExample = Pick<Thumbnail, "name" | "year" | "tag"> & { slide: Slide };
+// `id` is the company's id in `companies` below, so its label can jump to its
+// directory row.
+export type MediaExample = Pick<Thumbnail, "name" | "year" | "tag"> & { id: string; slide: Slide };
 
 export type MediaComponent = {
   kind: MediaKind;
@@ -141,6 +143,7 @@ export type MediaComponent = {
 };
 
 const example = (company: Thumbnail, slide: Slide): MediaExample => ({
+  id: company.name.toLowerCase().replace(/\s+/g, "-"),
   name: company.name,
   year: company.year,
   tag: company.tag,
@@ -244,7 +247,7 @@ export const mediaShowcase: MediaComponent[] = [
 //   directoryWidth: width of the logo in the directory row
 //   tiles: images for the expanded directory row, used only when the company's
 //     media folder is empty. Easier: drop images and videos into
-//     src/assets/media/<id>/ and they show up on their own (see the README there).
+//     public/assets/media/<id>/ and they show up on their own (see the README there).
 //     A tile's caption shows under it when it's clicked open; alt is used if it has none.
 //   type, founder: shown in the directory row (e.g. "Consumer", "Zain Javaid")
 //   blurb: a sentence or two under the images when the row is open

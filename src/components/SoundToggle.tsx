@@ -1,8 +1,10 @@
+"use client";
+
 import { useEffect, useState, type CSSProperties } from "react";
-import soundOnIcon from "../assets/sfx/soundon.svg";
-import soundOffIcon from "../assets/sfx/soundoff.svg";
 import { onHoverSfx, setSoundOn } from "../lib/sfx";
 import { settle, track } from "./Socials";
+const soundOnIcon = "/assets/sfx/soundon.svg";
+const soundOffIcon = "/assets/sfx/soundoff.svg";
 
 // Top-right switch for the site's sound. Sound starts on. It shares the social
 // buttons' size, hover parallax, and hover sounds; the two icons swap with a

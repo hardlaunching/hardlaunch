@@ -1,3 +1,5 @@
+"use client";
+
 import { useSyncExternalStore } from "react";
 import { shineLogo } from "./shine";
 
@@ -58,8 +60,9 @@ function buildBounceEasing(bounceSwings: number = INTRO.bounceSwings) {
   return `linear(${stops.join(", ")})`;
 }
 
-const BOUNCE_EASING = buildBounceEasing();
-const SOCIALS_EASING = buildBounceEasing(INTRO.socialsBounceSwings);
+// Built on first use, in the browser (CSS.supports isn't there on the server).
+let bounceEasing: string | undefined;
+let socialsEasing: string | undefined;
 // The logo's lift to its place. Exported so the lead balloons (BalloonField.tsx)
 // can rise on the same curve.
 export const LIFT_CURVE: [number, number, number, number] = [0.45, 0, 0.2, 1];
@@ -73,33 +76,44 @@ const SCROLL_LOCK = "intro-lock";
 // When the logo and the white have both come to rest.
 const SETTLED = Math.max(INTRO.lift + INTRO.liftDuration, INTRO.white + INTRO.whiteDuration);
 
-const root = document.documentElement;
+const root = () => document.documentElement;
 
-// Runs before the first render so nothing can paint ahead of the intro.
-// Reduced-motion visitors get the finished page straight away.
-export function prepareIntro() {
-  // A reload always starts at the top, where the intro plays, rather than
-  // wherever the page was scrolled to before.
+// Runs in the page's <head> (layout.tsx), before anything paints, so nothing
+// can show ahead of the intro. It plays on the home page only; the blog and
+// about pages open as they are, and so do reduced-motion visitors.
+// A reload always starts at the top, where the intro plays, rather than
+// wherever the page was scrolled to before. The page can't scroll until the
+// intro has settled (see styles.css), so nothing below the hero shows while
+// things are still moving into place; the scroll listener catches what the
+// lock can't, such as tabbing to a link further down the page.
+export const INTRO_BOOT_SCRIPT = `(function () {
+  var root = document.documentElement;
+  // Temporary, for tracking down logos that vanish on iOS: ?off=blend,shadow
+  // switches off one or more rendering features ("Diagnostics" in styles.css).
+  var off = (new URLSearchParams(location.search).get("off") || "").match(/[a-z]+/g) || [];
+  off.forEach(function (name) { root.classList.add("off-" + name); });
+  if (location.pathname !== "/") return;
   history.scrollRestoration = "manual";
   window.scrollTo(0, 0);
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   root.dataset.intro = "pending";
-  // The page can't scroll until the intro has settled (see styles.css), so
-  // nothing below the hero shows while things are still moving into place.
-  root.classList.add(SCROLL_LOCK);
-  window.addEventListener("scroll", holdAtTop);
-}
+  root.classList.add("${SCROLL_LOCK}");
+  window.__holdAtTop = function () { window.scrollTo(0, 0); };
+  window.addEventListener("scroll", window.__holdAtTop);
+})();`;
 
-// The lock stops wheel, touch, and key scrolling. This catches what it can't,
-// such as tabbing to a link further down the page.
-const holdAtTop = () => window.scrollTo(0, 0);
+declare global {
+  interface Window {
+    __holdAtTop?: () => void;
+  }
+}
 
 function unlockScroll() {
-  root.classList.remove(SCROLL_LOCK);
-  window.removeEventListener("scroll", holdAtTop);
+  root().classList.remove(SCROLL_LOCK);
+  if (window.__holdAtTop) window.removeEventListener("scroll", window.__holdAtTop);
 }
 
-export const isIntroPending = () => root.dataset.intro === "pending";
+export const isIntroPending = () => root().dataset.intro === "pending";
 
 // Whether the intro has reached the point where the page comes alive (the
 // thumbnails start cycling). Kept here rather than in React state at the top of
@@ -107,7 +121,7 @@ export const isIntroPending = () => root.dataset.intro === "pending";
 // page at that moment dropped frames while the balloons were rising.
 // It has, once data-intro is gone (or was never set, for reduced motion).
 const revealListeners = new Set<() => void>();
-const isRevealed = () => root.dataset.intro === undefined;
+const isRevealed = () => root().dataset.intro === undefined;
 const reveal = () => revealListeners.forEach((listener) => listener());
 
 export function useIntroRevealed() {
@@ -117,6 +131,8 @@ export function useIntroRevealed() {
       return () => revealListeners.delete(listener);
     },
     isRevealed,
+    // Not yet, on the server: the browser decides once it's running.
+    () => false,
   );
 }
 
@@ -146,7 +162,8 @@ export function introAssetsReady() {
 // its delay). Without one, the blur on a large element such as the main
 // thumbnail is repainted every frame, which halved the frame rate while the
 // balloons were rising.
-export function pop(el: Element, delay: number, from: number, duration = 640, easing = BOUNCE_EASING, blur = true) {
+export function pop(el: Element, delay: number, from: number, duration = 640, easing?: string, blur = true) {
+  easing ??= bounceEasing ??= buildBounceEasing();
   const filter = (amount: string) => (blur ? { filter: `blur(${amount})` } : {});
   const animation = el.animate(
     [
@@ -167,7 +184,7 @@ export function pop(el: Element, delay: number, from: number, duration = 640, ea
 // The pop the hero's social buttons come in with, for anything else that
 // should match them (the directory's header pills).
 export const popButton = (el: Element, delay: number) =>
-  pop(el, delay, 0.6, INTRO.socialsDuration, SOCIALS_EASING);
+  pop(el, delay, 0.6, INTRO.socialsDuration, (socialsEasing ??= buildBounceEasing(INTRO.socialsBounceSwings)));
 
 // Plays everything except the balloons, which BalloonField drives because their
 // positions belong to the physics world. Returns a cleanup function.
@@ -245,9 +262,9 @@ export function playIntro() {
       );
     }
 
-    root.dataset.intro = "playing";
+    root().dataset.intro = "playing";
     revealTimer = window.setTimeout(() => {
-      delete root.dataset.intro;
+      delete root().dataset.intro;
       reveal();
     }, INTRO.tagline);
     unlockTimer = window.setTimeout(unlockScroll, SETTLED);

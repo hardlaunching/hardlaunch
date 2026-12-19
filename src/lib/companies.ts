@@ -1,6 +1,6 @@
-/// <reference types="vite/client" />
 // Turns the `companies` list into what the balloons and the directory render.
 import { companies, type Company, type Point } from "../data/content";
+import { LOGOS, MEDIA_FILES } from "./assets.generated";
 
 const FIGMA_WIDTH = 1728;
 const BALLOON_RANGE: Point = [60, 120]; // longest side a logo can keep as exported
@@ -67,21 +67,17 @@ type Art = { src: string; w: number; h: number };
 type Circle = { x: number; y: number; r: number };
 
 // Images and videos for each company's directory row: whatever is in
-// src/assets/media/<id>/, in filename order (name them 01-…, 02-… to set it).
-const mediaFiles = import.meta.glob<string>(
-  "../assets/media/*/*.{png,jpg,jpeg,webp,avif,gif,mp4,webm,mov,m4v}",
-  { query: "?url", import: "default", eager: true },
-);
+// public/assets/media/<id>/, in filename order (name them 01-…, 02-… to set it).
 const VIDEO = /\.(mp4|webm|mov|m4v)$/i;
 
 function companyMedia(company: Company): Media[] {
-  const prefix = `../assets/media/${company.id}/`;
-  const found = Object.keys(mediaFiles)
+  const prefix = `/assets/media/${company.id}/`;
+  const found = MEDIA_FILES
     .filter((path) => path.startsWith(prefix))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .map((path): Media => {
       const caption = captionFromPath(path);
-      return { kind: VIDEO.test(path) ? "video" : "image", src: mediaFiles[path], alt: caption, caption };
+      return { kind: VIDEO.test(path) ? "video" : "image", src: path, alt: caption, caption };
     });
   if (found.length) return found;
   // Nothing in the folder: fall back to `tiles` in content.ts.
@@ -99,14 +95,8 @@ function companyMedia(company: Company): Media[] {
   );
 }
 
-const files = import.meta.glob<string>("../assets/logos/*.svg", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
-
 function readArt(file: string): Art | undefined {
-  const svg = files[`../assets/logos/${file}.svg`];
+  const svg = LOGOS[file];
   if (svg === undefined) return undefined;
   const box = svg.match(/viewBox="([^"]+)"/)?.[1].trim().split(/[\s,]+/).map(Number);
   if (box?.length !== 4 || box.some(Number.isNaN)) throw new Error(`${file}.svg has no usable viewBox`);

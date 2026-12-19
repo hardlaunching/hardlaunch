@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
 export type Section = "hero" | "launches" | "blog" | "about";
@@ -11,7 +13,7 @@ const ITEMS: Item[] = [
   { icon: "about", label: "About", ariaLabel: "About", href: "/about", section: "about" },
 ];
 
-export function Sidebar({ active }: { active: Section }) {
+export function Sidebar({ active }: { active?: Section }) {
   // The row being hovered (or keyboard-focused), if any.
   const [hovered, setHovered] = useState<number | null>(null);
   // Each label's width, for sizing the pill to it.

@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef } from "react";
 
 // The blur builds up with scrolling instead of switching on: clear at the top of

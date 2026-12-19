@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { gridThumbnails, mainThumbnail, sideThumbnails, type Slide, type TagColors, type Thumbnail } from "../data/content";
 import { useIntroRevealed } from "../lib/intro";
@@ -9,17 +11,19 @@ const YEAR_COLORS: TagColors = { bg: "#82d7ff", fg: "#0089c8" };
 // A tag's colors. --pill is its fill, which its inner shadow is a darker shade of.
 const pillStyle = ({ bg, fg }: TagColors) => ({ "--pill": bg, color: fg }) as CSSProperties;
 
-const prefersReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
+// False on the server, which can't know; the browser corrects it as it starts.
 export function useReducedMotion() {
-  const [reduced, setReduced] = useState(prefersReducedMotion);
-  useEffect(() => {
-    const query = matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = () => setReduced(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-  return reduced;
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = matchMedia(REDUCED_MOTION);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => matchMedia(REDUCED_MOTION).matches,
+    () => false,
+  );
 }
 
 function useAutoAdvance(item: Thumbnail, index: number, enabled: boolean, onIndex: (next: number) => void) {

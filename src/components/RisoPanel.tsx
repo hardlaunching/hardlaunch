@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 import { RISO_DEFAULTS, setRiso, useRiso, type RisoSettings } from "../lib/riso";
 

@@ -1,3 +1,5 @@
+"use client";
+
 import { Clouds } from "./Clouds";
 import { THUMBNAIL_LAYOUT } from "../data/content";
 import { GridThumbnails, HeroThumbnails } from "./CyclingMedia";

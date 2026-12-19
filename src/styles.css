@@ -227,8 +227,8 @@ html.custom-cursor * {
 .top-blur span {
   position: absolute;
   inset: 0;
-  backdrop-filter: blur(calc(var(--blur) * var(--strength)));
   -webkit-backdrop-filter: blur(calc(var(--blur) * var(--strength)));
+  backdrop-filter: blur(calc(var(--blur) * var(--strength)));
   mask-image: linear-gradient(to bottom, #000 var(--solid), transparent);
 }
 
@@ -273,8 +273,8 @@ html.custom-cursor * {
 .bottom-blur span {
   position: absolute;
   inset: 0;
-  backdrop-filter: blur(calc(var(--blur) * var(--strength)));
   -webkit-backdrop-filter: blur(calc(var(--blur) * var(--strength)));
+  backdrop-filter: blur(calc(var(--blur) * var(--strength)));
   mask-image: linear-gradient(to top, #000 var(--solid), transparent);
 }
 
@@ -550,28 +550,27 @@ html.custom-cursor * {
   background: linear-gradient(to bottom, transparent calc(var(--clouds-solid) - 2px), #fff 0);
 }
 
-/* On the blog and about pages the clouds sit higher (App.tsx sets
-   html[data-sky="lifted"]), so their titles take up less of the screen. Sky.tsx
-   eases the cloud layer up and down to it during a page change (in script, not
-   a CSS transition, which would be cut short when the layer moves into the
-   new page); it reaches further down than its section, so lifted it never
-   leaves a gap along the bottom. */
+/* On the blog (its list and its posts) the clouds sit higher, by
+   --page-lift (Shell.tsx sets html[data-sky="lifted"]); Sky.tsx eases them up
+   and down to it during a page change. --sky-lift is where the clouds are
+   headed now. Everywhere else they sit as on the home page. */
 :root {
+  --page-lift: 14rem;
   --sky-lift: 0rem;
 }
 
+@media (max-width: 899px) {
+  :root {
+    --page-lift: 9rem;
+  }
+}
+
 html[data-sky="lifted"] {
-  --sky-lift: 14rem;
+  --sky-lift: var(--page-lift);
 }
 
 .sky > .hero-white {
   bottom: -20rem;
-}
-
-@media (max-width: 899px) {
-  html[data-sky="lifted"] {
-    --sky-lift: 9rem;
-  }
 }
 
 /* Covers the span the gradient fades over. */
@@ -1478,7 +1477,25 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   display: flex;
   align-items: center;
   gap: 1.2rem;
+  /* A button (it opens the company's directory row), unstyled. */
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   animation: media-tags-in 360ms var(--ease-spring);
+  position: relative;
+}
+
+/* A wider hitbox than the pill and year themselves: mostly sideways, a little
+   up and down, so it doesn't reach far over the media's prev/next halves. */
+.media-label::before {
+  content: "";
+  position: absolute;
+  inset: -0.6rem -2.4rem;
 }
 
 /* Pills on a component, from Figma's 81.6 x 25.8 pill (r 7.9), 1 Figma px =
@@ -1510,13 +1527,20 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   }
 }
 
-/* The year is printed on the surface itself, in a darker shade of it. */
+/* The year is pressed into the surface itself, in a darker shade of it
+   (--year), debossed like the caption on a blog post's image (.post-cover
+   figcaption): the shade fills the letters, and a soft white highlight laid
+   over them from just below leaves their top edges shadowed. */
 .media-year {
   font-family: "Repro Mono", ui-monospace, monospace;
   font-size: 1.5rem;
   letter-spacing: -0.015rem;
   line-height: 1;
-  color: var(--year, #a0a0a0);
+  color: transparent;
+  background-color: var(--year, #a0a0a0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: 0 0.1rem 0.04rem rgba(255, 255, 255, 0.6);
 }
 
 .media-frame-site {
@@ -1674,59 +1698,121 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
      66.625rem at full size, so the hero grows and shrinks with the cards. */
   --media-height: calc(66.625rem * var(--media-scale));
   --tagline-gap: 14rem;
-  --tagline-below-size: 2.6rem;
-  --tagline-below-height: calc(var(--tagline-below-size) * 1.15 * 3); /* three lines */
+  --tagline-below-size: 2.2rem;
+  /* The framed image under it, the grid's full width, or narrower if that
+     wouldn't fit on the screen with room around it (its frame is 16:10). */
+  --tagline-media-width: min(var(--grid-width), calc((100svh - 16rem) * 1.6));
+  --tagline-media-height: calc(var(--tagline-media-width) * 10 / 16);
+  /* The scroll it stays pinned for while the words come in (Tagline.tsx),
+     set to 0 once it has played. */
+  --tagline-scroll: 140svh;
+  --tagline-below-height: calc(var(--tagline-media-height) + var(--tagline-scroll));
   --tagline-below-top: calc(var(--grid-top) + var(--media-height) + var(--tagline-gap));
   /* + 0.2rem for the 2px .launches tucks under the hero. */
   --hero-height: calc(var(--tagline-below-top) + var(--tagline-below-height) + var(--tagline-gap) - 10rem + 0.2rem);
 }
 
-/* Three lines (broken in Tagline.tsx), centred under the cards, in blue on
-   the white. */
+/* Under the cards: a tall track (Tagline.tsx scrolls through it) holding the
+   framed image, the grid's full width, pinned in the middle of the screen,
+   with the three lines (broken in Tagline.tsx) centred over the picture. */
 .tagline-below {
   position: absolute;
   /* In front of the cloud bank along the hero's bottom (.front-clouds). */
   z-index: 1001;
-  left: 50%;
+  left: 0;
+  right: 0;
   top: var(--tagline-below-top);
-  width: max-content;
-  height: auto;
-  translate: -50% 0;
+  height: var(--tagline-below-height);
+}
+
+.tagline-below-pin {
+  position: sticky;
+  top: calc((100svh - var(--tagline-media-height)) / 2);
+  width: var(--tagline-media-width);
+  height: var(--tagline-media-height);
+  margin: 0 auto;
+}
+
+.tagline-below-media,
+.tagline-below-media .post-cover {
+  height: 100%;
+  margin: 0;
+}
+
+.tagline-below-media .post-cover {
+  aspect-ratio: auto;
+}
+
+/* A soft shade over the middle of the picture, coming in with it, so the
+   white text reads on light pictures too. */
+.tagline-below-media {
+  position: relative;
+}
+
+.tagline-below-media::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0.865rem 0.865rem 2.706rem; /* the picture: .post-cover's ring and chin */
+  border-radius: 1.2rem;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.32), transparent);
+  pointer-events: none;
+}
+
+/* Over the picture (not its caption strip), in white. */
+.tagline-below-text {
+  position: absolute;
+  inset: 0.865rem 0.865rem 2.706rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  font-weight: 500;
   font-size: var(--tagline-below-size);
   letter-spacing: -0.026rem;
   line-height: 1.15;
-  color: var(--blue);
-  text-shadow: none;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 0.2604rem 0.612rem rgba(0, 0, 0, 0.3);
+  pointer-events: none;
 }
 
-/* Line by line, each blurred and a little low until the tagline is scrolled
-   to (Tagline.tsx sets data-shown). */
+/* The image and each piece of the text (the first line, each word, the last
+   line) come in as the scroll runs: Tagline.tsx sets --r from 0 to 1 on each,
+   every frame, so they follow the scroll rather than play on their own. */
 .tagline-line {
   display: block;
-  opacity: 0;
-  filter: blur(0.8rem);
-  translate: 0 0.6rem;
-  transition:
-    opacity 1100ms var(--ease-out),
-    filter 1100ms var(--ease-out),
-    translate 1100ms var(--ease-out);
-  transition-delay: calc(var(--line) * 220ms);
 }
 
-.tagline-below[data-shown] .tagline-line {
-  opacity: 1;
-  filter: blur(0);
-  translate: 0 0;
+.tagline-word {
+  display: inline-block;
+}
+
+.tagline-below-media,
+.tagline-piece {
+  --r: 0;
+  opacity: var(--r);
+  filter: blur(calc((1 - var(--r)) * 0.8rem));
+  translate: 0 calc((1 - var(--r)) * 0.8rem);
+}
+
+.tagline-below-media {
+  filter: blur(calc((1 - var(--r)) * 1.2rem));
+  translate: 0 calc((1 - var(--r)) * 3rem);
+  scale: calc(0.96 + 0.04 * var(--r));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tagline-line {
-    opacity: 1;
+  .tagline-below-media,
+  .tagline-piece {
     filter: none;
     translate: none;
-    transition: none;
+    scale: none;
   }
 }
+
+
 
 
 @keyframes media-tags-in {
@@ -1777,14 +1863,20 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
     padding-top: 7.2rem; /* the hero's --tagline-gap */
   }
 
+  /* In the flow, under the columns, the full width of the page's margins. */
   .tagline-below {
     position: relative;
-    left: auto;
     top: auto;
-    width: auto;
     /* The columns drop the last card's bottom margin, so the whole gap is here. */
-    margin: var(--tagline-gap) auto 0;
-    translate: none;
+    margin: var(--tagline-gap) 0 0;
+  }
+
+  .hero:has(> .hero-grid[data-layout="media"]) {
+    --tagline-media-width: calc(100vw - 2.8rem);
+    --tagline-scroll: 110svh;
+  }
+
+  .tagline-below-text {
     font-size: 1.7rem;
     letter-spacing: -0.017rem;
   }
@@ -2124,8 +2216,8 @@ html.intro-lock body {
   bottom: 0;
   width: var(--edge);
   pointer-events: none;
-  backdrop-filter: blur(var(--edge-blur));
   -webkit-backdrop-filter: blur(var(--edge-blur));
+  backdrop-filter: blur(var(--edge-blur));
   --vertical: linear-gradient(
     to bottom,
     transparent,
@@ -2789,13 +2881,13 @@ html.intro-lock body {
    in. Never a section's white background (the directory's, the blog's): fading
    that would show the page's blue base through it. The transitions apply only while html[data-route] is set, so they never
    interfere with the content's own motion the rest of the time. */
-html[data-route] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body) {
+html[data-route] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body, .post-contents) {
   transition:
     opacity 520ms var(--ease-out),
     filter 620ms var(--ease-out);
 }
 
-html[data-route="leaving"] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body) {
+html[data-route="leaving"] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body, .post-contents) {
   opacity: 0;
   filter: blur(0.8rem);
   transition:
@@ -2803,7 +2895,7 @@ html[data-route="leaving"] :is(.hero > :not(.sky-slot, .top-clouds), .launches-t
     filter 240ms ease-in;
 }
 
-html[data-route="entering"] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body) {
+html[data-route="entering"] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body, .post-contents) {
   opacity: 0;
   filter: blur(0.8rem);
   transition: none;

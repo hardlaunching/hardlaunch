@@ -2,3 +2,8 @@ node_modules
 dist
 .DS_Store
 brand-font
+.next
+next-env.d.ts
+src/lib/assets.generated.ts
+*.tsbuildinfo
+.env*.local

@@ -1,3 +1,5 @@
+"use client";
+
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { useFollow } from "../lib/useFollow";
 import { onHoverOffSfx, onHoverSfx } from "../lib/sfx";

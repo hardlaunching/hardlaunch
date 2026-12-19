@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { BalloonField } from "./BalloonField";
 import { Clouds } from "./Clouds";
@@ -11,20 +13,28 @@ import { Clouds } from "./Clouds";
 // the page's own section exactly as if they'd been written there: on the home
 // page the balloons still float between the blue and the clouds.
 
-const host = document.createElement("div");
-host.className = "sky";
+// Made on first use, in the browser: this module also loads on the server.
+let skyHost: HTMLDivElement | undefined;
+function getHost() {
+  if (!skyHost) {
+    skyHost = document.createElement("div");
+    skyHost.className = "sky";
+  }
+  return skyHost;
+}
 
 // The clouds cover this fraction of the scroll distance less than the content
 // does, so the blue lingers while the content moves past it.
 const BACKGROUND_LAG = 0.4;
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function applyParallax() {
+  const host = getHost();
   const layer = host.querySelector<HTMLElement>(":scope > .hero-white");
   // The section the slot sits in.
   const section = host.parentElement?.parentElement;
   if (!layer || !section) return;
-  if (reduced.matches) {
+  if (reduced()) {
     layer.style.transform = "";
     return;
   }
@@ -47,7 +57,7 @@ let liftFrame = 0;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 function drawLift() {
-  const layer = host.querySelector<HTMLElement>(":scope > .hero-white");
+  const layer = getHost().querySelector<HTMLElement>(":scope > .hero-white");
   if (layer) layer.style.translate = lift ? `0 ${(-lift).toFixed(3)}rem` : "";
 }
 
@@ -57,7 +67,7 @@ export function syncSkyLift(animate: boolean) {
   const target = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sky-lift")) || 0;
   cancelAnimationFrame(liftFrame);
   liftFrame = 0;
-  if (!animate || reduced.matches || Math.abs(target - lift) < 0.01) {
+  if (!animate || reduced() || Math.abs(target - lift) < 0.01) {
     lift = target;
     drawLift();
     return;
@@ -80,6 +90,11 @@ export function syncSkyLift(animate: boolean) {
 }
 
 export function Sky({ logoRef }: { logoRef: RefObject<HTMLElement | null> }) {
+  // Only in the browser: the sky is drawn with WebGL and physics, so the
+  // server's page has just the blue (SkySlot's stand-in) until it's running.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   useEffect(() => {
     let frame = 0;
     const request = () => {
@@ -103,6 +118,7 @@ export function Sky({ logoRef }: { logoRef: RefObject<HTMLElement | null> }) {
     };
   }, []);
 
+  if (!mounted) return null;
   return createPortal(
     <>
       <div className="hero-bg" aria-hidden="true" />
@@ -110,23 +126,36 @@ export function Sky({ logoRef }: { logoRef: RefObject<HTMLElement | null> }) {
       <Clouds />
       <div className="riso-grain" aria-hidden="true" />
     </>,
-    host,
+    getHost(),
   );
 }
 
 // Where the sky goes on this page. Moving the layer here (rather than
 // rendering a new one) keeps the cloud canvas and its WebGL context alive.
+// Until the sky arrives (on the server, and the moment before the browser
+// moves it in), the slot holds just the blue, so the page never opens white.
 export function SkySlot() {
   const ref = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
   useLayoutEffect(() => {
     const slot = ref.current;
     if (!slot) return;
+    const host = getHost();
     slot.appendChild(host);
+    setReady(true);
     applyParallax();
     drawLift();
     return () => {
       if (host.parentNode === slot) slot.removeChild(host);
     };
   }, []);
-  return <div className="sky-slot" ref={ref} />;
+  return (
+    <div className="sky-slot" ref={ref}>
+      {!ready && (
+        <div className="sky" aria-hidden="true">
+          <div className="hero-bg" />
+        </div>
+      )}
+    </div>
+  );
 }

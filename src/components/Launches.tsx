@@ -1,7 +1,20 @@
+"use client";
+
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { tileWidths } from "../data/content";
 import { launches, type Launch, type Media } from "../lib/companies";
 import { RowOutline, useRowOutline } from "../lib/rowOutline";
+
+// Opens a company's row and scrolls the directory to it, from anywhere on the
+// home page (the media cards' labels, MediaShowcase.tsx).
+const SHOW_EVENT = "show-launch";
+export function showLaunch(id: string) {
+  window.dispatchEvent(new CustomEvent<string>(SHOW_EVENT, { detail: id }));
+}
+
+// How far below the top of the screen a row shown by `showLaunch` lands, in
+// rem: clear of the logo and the top blur (.top-blur's --reach).
+const SHOW_TOP = 16;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -295,7 +308,7 @@ function Row({
   }, [open, carousel.tiles]);
 
   return (
-    <li className="launch-row" data-open={open} onPointerEnter={onEnter}>
+    <li className="launch-row" data-id={launch.id} data-open={open} onPointerEnter={onEnter}>
       <button
         type="button"
         className="launch-head"
@@ -474,6 +487,31 @@ export function Launches() {
       stopFollowing();
     };
   }, [openId]);
+
+  // showLaunch: opens the row and scrolls it near the top of the screen. A row
+  // open above it closes as the page scrolls, so the target allows for the
+  // height it's about to lose.
+  useEffect(() => {
+    const onShow = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      const rows = [...(list.current?.querySelectorAll<HTMLElement>(".launch-row") ?? [])];
+      const index = rows.findIndex((row) => row.dataset.id === id);
+      if (index < 0) return;
+      const lost = rows
+        .slice(0, index)
+        .filter((row) => row.dataset.open === "true")
+        .reduce((sum, row) => sum + (row.querySelector<HTMLElement>(".launch-strip")?.offsetHeight ?? 0), 0);
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const top = rows[index].getBoundingClientRect().top + window.scrollY - lost - SHOW_TOP * rem;
+      setOpenId(id);
+      window.scrollTo({
+        top: Math.max(0, top),
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    };
+    window.addEventListener(SHOW_EVENT, onShow);
+    return () => window.removeEventListener(SHOW_EVENT, onShow);
+  }, []);
 
   // The entrance. Each row fades in as it scrolls into view (that part is in
   // styles.css). Rows that come into view together are staggered from the top down.

@@ -1,16 +1,19 @@
-import { useSyncExternalStore, type MouseEvent } from "react";
-import { flushSync } from "react-dom";
+"use client";
 
-// A tiny router: the home page at "/", and the separate pages (blog, about)
-// at their own paths. Links go through `navigate` so moving between pages
-// doesn't reload the site: the sky, logo, menu and sound setting carry over,
-// and only the page's content fades out and the next page's fades in.
+import { useSyncExternalStore, type MouseEvent } from "react";
+
+// Page changes, on top of Next's router: the home page at "/", and the
+// separate pages (blog, about) at their own paths. Links go through `navigate`
+// so moving between pages doesn't reload the site: the sky, logo, menu and
+// sound setting carry over (they live in the shared layout, Shell.tsx), and
+// only the page's content fades out and the next page's fades in.
 
 export type Route =
   | { page: "home" }
   | { page: "blog" }
   | { page: "post"; slug: string }
-  | { page: "about" };
+  | { page: "about" }
+  | { page: "missing" };
 
 export function parseRoute(path: string): Route {
   const clean = path.replace(/\/+$/, "") || "/";
@@ -18,7 +21,7 @@ export function parseRoute(path: string): Route {
   if (clean === "/blog") return { page: "blog" };
   const post = clean.match(/^\/blog\/([\w-]+)$/);
   if (post) return { page: "post", slug: post[1] };
-  return { page: "home" };
+  return clean === "/" ? { page: "home" } : { page: "missing" };
 }
 
 // The page transition, in ms. The old content blurs out while the page
@@ -35,22 +38,35 @@ const glideTime = (distance: number) =>
   Math.abs(distance) < 2 ? 0 : Math.round(Math.min(850, 300 + Math.sqrt(Math.abs(distance)) * 9));
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-const root = document.documentElement;
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+// Read when needed, never at load: this module is also loaded on the server.
+const root = () => document.documentElement;
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// The path on screen, which lags the address bar while the old page fades out.
-let shown = location.pathname;
+// The part of Next's router this uses, handed over by Shell.tsx (bindRouter).
+type Router = {
+  push: (href: string, options?: { scroll?: boolean }) => void;
+  prefetch: (href: string) => void;
+};
+let router: (() => Router) | null = null;
+
+// The path on screen: Next's current path, which lags the address bar while
+// the old page fades out. Shell.tsx reports each new one (see `arrived`).
+let shown = "";
+
+// Waiting for Next to put a page on screen: the path it's for, and what to do
+// the moment it's there (before it's painted).
+let arrival: { path: string; run: () => void } | null = null;
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
 // Where the page is headed: the path (and anchor) being navigated to, until
-// the transition is over, then the same as `shown`. The logo goes by this, so
-// it goes straight to the size it'll have when the page arrives, instead of
-// following the scroll on the way: leaving the home page it doesn't grow as
-// the page glides up, and heading down to an anchor it doesn't grow at the top
-// of the new page before shrinking again.
-let heading = location.pathname;
+// the transition is over; null once it is (the page is where it's headed). The
+// logo goes by this, so it goes straight to the size it'll have when the page
+// arrives, instead of following the scroll on the way: leaving the home page
+// it doesn't grow as the page glides up, and heading down to an anchor it
+// doesn't grow at the top of the new page before shrinking again.
+let heading: string | null = null;
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -59,15 +75,11 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-export function usePath() {
-  return useSyncExternalStore(subscribe, () => shown);
-}
-
 export function useHeading() {
-  return useSyncExternalStore(subscribe, () => heading);
+  return useSyncExternalStore(subscribe, () => heading, () => null);
 }
 
-function setHeading(path: string) {
+function setHeading(path: string | null) {
   if (path === heading) return;
   heading = path;
   notify();
@@ -81,6 +93,7 @@ let leaveTimer = 0;
 let enterTimer = 0;
 let enterFrame = 0;
 let glideFrame = 0;
+let arriveTimer = 0;
 
 // Scrolls straight to `y` (kept within the page) and tells the scroll
 // listeners now, not next frame, so the sky's and balloons' parallax and the
@@ -138,8 +151,10 @@ function cancelPending() {
   generation++;
   window.clearTimeout(leaveTimer);
   window.clearTimeout(enterTimer);
+  window.clearTimeout(arriveTimer);
   cancelAnimationFrame(enterFrame);
   cancelAnimationFrame(glideFrame);
+  arrival = null;
   holdInput(false);
 }
 
@@ -147,22 +162,39 @@ function cancelPending() {
 // stays wherever the glide had got to.
 function settle() {
   cancelPending();
-  setHeading(shown);
-  if (!root.dataset.route) return;
-  if (reduced.matches) {
-    delete root.dataset.route;
+  setHeading(null);
+  const html = root();
+  if (!html.dataset.route) return;
+  if (reduced()) {
+    delete html.dataset.route;
     return;
   }
   const id = generation;
-  root.dataset.route = "entered";
+  html.dataset.route = "entered";
   enterTimer = window.setTimeout(() => {
-    if (id === generation) delete root.dataset.route;
+    if (id === generation) delete html.dataset.route;
   }, ENTER);
 }
 
-function transition(path: string, update: () => void, hash = "") {
+// Called by Shell.tsx each time Next has put a page on screen, before it's
+// painted: runs whatever the transition waiting for it does next.
+export function arrived(path: string) {
+  shown = path;
+  const pending = arrival;
+  if (pending?.path !== path) return;
+  arrival = null;
+  window.clearTimeout(arriveTimer);
+  pending.run();
+}
+
+// `go` asks Next for the new page (router.push). Back and Forward pass none:
+// Next is already on its way there, so the old page can't fade out first; it's
+// hidden straight away and the new one fades in.
+function transition(path: string, go: (() => void) | null, hash = "") {
   cancelPending();
   const id = generation;
+  const html = root();
+  let entered = false;
 
   // Where the link's anchor is on the new page, if it has one.
   const anchor = () => {
@@ -170,30 +202,50 @@ function transition(path: string, update: () => void, hash = "") {
     return el ? el.getBoundingClientRect().top + window.scrollY : 0;
   };
 
-  // The new page renders where the old one left off: at the top, where it has
-  // just glided to, or (heading for an anchor) at the same scroll position, so
-  // it can glide straight on from there to the anchor. The sky is at the same
-  // place on every page, so it doesn't move across the swap either way.
-  const swap = () => {
+  // Puts the new page up, then `then()`. It renders where the old one left
+  // off: at the top, where it has just glided to, or (heading for an anchor)
+  // at the same scroll position, so it can glide straight on from there to the
+  // anchor. The sky is at the same place on every page, so it doesn't move
+  // across the swap either way.
+  const swap = (then: () => void) => {
     cancelAnimationFrame(glideFrame);
     const keep = hash ? window.scrollY : 0;
-    update();
-    shown = location.pathname;
-    jumpTo(keep);
-    flushSync(notify);
-    jumpTo(keep);
+    arrival = {
+      path,
+      run: () => {
+        if (id !== generation) return;
+        jumpTo(keep);
+        then();
+      },
+    };
+    // If Next never gets there (it reloads the whole page itself when it
+    // can't fetch one), don't leave the old page hidden.
+    arriveTimer = window.setTimeout(() => {
+      if (id === generation && arrival) settle();
+    }, 8000);
+    go?.();
+    if (shown === path) arrived(path);
   };
 
-  if (reduced.matches) {
-    swap();
-    if (hash) jumpTo(anchor());
-    delete root.dataset.route;
-    setHeading(shown);
+  if (reduced()) {
+    swap(() => {
+      if (hash) jumpTo(anchor());
+      delete html.dataset.route;
+      setHeading(null);
+    });
     return;
   }
 
-  root.dataset.route = "leaving";
   setHeading(path + hash);
+
+  if (!go) {
+    html.dataset.route = "entering";
+    holdInput(true);
+    enter();
+    return;
+  }
+
+  html.dataset.route = "leaving";
   // To an anchor, the page stays put while the old content fades, and glides
   // once the new page is in; otherwise it glides up to the top on the way out.
   const up = hash ? 0 : glideTime(window.scrollY);
@@ -203,14 +255,14 @@ function transition(path: string, update: () => void, hash = "") {
   // the top, whichever is later; or, if frames stop (a hidden tab), on a
   // fallback timer well after the glide should have ended.
   let faded = false;
-  let arrived = !up;
+  let arrivedTop = !up;
   const ready = () => {
-    if (faded && arrived && id === generation) enter();
+    if (faded && arrivedTop && id === generation) enter();
   };
   if (up) {
     holdInput(true);
     glide(() => 0, up, id, () => {
-      arrived = true;
+      arrivedTop = true;
       ready();
     });
   }
@@ -219,51 +271,55 @@ function transition(path: string, update: () => void, hash = "") {
     ready();
   }, LEAVE);
   leaveTimer = window.setTimeout(() => {
-    faded = arrived = true;
+    faded = arrivedTop = true;
     ready();
   }, Math.max(LEAVE, up) + 900);
 
-  let entered = false;
   function enter() {
     if (entered) return;
     entered = true;
     window.clearTimeout(leaveTimer);
-    swap();
-    // Hidden without a transition, then let go two frames on (once the hidden
-    // state has been drawn) so it fades in.
-    root.dataset.route = "entering";
-    const down = hash ? glideTime(anchor() - window.scrollY) : 0;
-    let landed = !down;
-    if (down) {
-      glide(anchor, down, id, () => {
-        landed = true;
-        holdInput(false);
-      });
-    } else holdInput(false);
-    enterFrame = requestAnimationFrame(() => {
+    swap(() => {
+      // Hidden without a transition, then let go two frames on (once the
+      // hidden state has been drawn) so it fades in.
+      html.dataset.route = "entering";
+      const down = hash ? glideTime(anchor() - window.scrollY) : 0;
+      let landed = !down;
+      if (down) {
+        glide(anchor, down, id, () => {
+          landed = true;
+          holdInput(false);
+        });
+      } else holdInput(false);
       enterFrame = requestAnimationFrame(() => {
-        // Not if the cleanup below already ran (frames came late).
-        if (id !== generation || root.dataset.route !== "entering") return;
-        root.dataset.route = "entered";
+        enterFrame = requestAnimationFrame(() => {
+          // Not if the cleanup below already ran (frames came late).
+          if (id !== generation || html.dataset.route !== "entering") return;
+          html.dataset.route = "entered";
+        });
       });
+      // Finishes up even if no frames were drawn meanwhile (a hidden tab),
+      // giving a glide slowed by long frames plenty of time to land first.
+      enterTimer = window.setTimeout(() => {
+        if (id !== generation) return;
+        if (!landed) {
+          cancelAnimationFrame(glideFrame);
+          jumpTo(anchor());
+        }
+        holdInput(false);
+        delete html.dataset.route;
+        setHeading(null);
+      }, Math.max(ENTER, down ? down + 900 : 0) + 120);
     });
-    // Finishes up even if no frames were drawn meanwhile (a hidden tab),
-    // giving a glide slowed by long frames plenty of time to land first.
-    enterTimer = window.setTimeout(() => {
-      if (id !== generation) return;
-      if (!landed) {
-        cancelAnimationFrame(glideFrame);
-        jumpTo(anchor());
-      }
-      holdInput(false);
-      delete root.dataset.route;
-      setHeading(shown);
-    }, Math.max(ENTER, down ? down + 900 : 0) + 120);
   }
 }
 
 export function navigate(href: string) {
   const url = new URL(href, location.href);
+  if (url.origin !== location.origin || !router) {
+    location.assign(url.href);
+    return;
+  }
   if (url.pathname === shown) {
     // Already showing it: call off any fade toward another page, and the
     // address bar never left, so just scroll to the anchor if there is one.
@@ -271,25 +327,29 @@ export function navigate(href: string) {
     if (url.hash) document.getElementById(url.hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
     return;
   }
-  transition(url.pathname, () => history.pushState(null, "", url.pathname + url.hash), url.hash);
+  const next = router();
+  next.prefetch(url.pathname);
+  transition(url.pathname, () => next.push(url.pathname + url.hash, { scroll: false }), url.hash);
 }
 
-// Back and forward: the address bar has already changed, so only the content
-// moves (or, back to the page still showing, the fade is called off).
-history.scrollRestoration = "manual";
-const onPopState = () => {
-  if (location.pathname === shown) settle();
-  else transition(location.pathname, () => {}, location.hash);
-};
-window.addEventListener("popstate", onPopState);
-
-// In development, an edit to this file loads a fresh copy of it: the old one
-// lets go of Back and Forward and of anything it had in flight, so only one
-// copy ever runs the transitions.
-import.meta.hot?.dispose(() => {
-  window.removeEventListener("popstate", onPopState);
-  cancelPending();
-});
+// Called once by Shell.tsx with Next's router. Back and Forward: the address
+// bar has already changed, so only the content moves (or, back to the page
+// still showing, the fade is called off). Returns a cleanup, which also lets
+// go of anything in flight when a development edit reloads this module.
+export function bindRouter(next: () => Router) {
+  router = next;
+  history.scrollRestoration = "manual";
+  const onPopState = () => {
+    if (location.pathname === shown) settle();
+    else transition(location.pathname, null, location.hash);
+  };
+  window.addEventListener("popstate", onPopState);
+  return () => {
+    window.removeEventListener("popstate", onPopState);
+    settle();
+    if (router === next) router = null;
+  };
+}
 
 // For an <a href>'s onClick: plain left clicks stay in the app, while
 // modified clicks (new tab, etc.) fall through to the browser.

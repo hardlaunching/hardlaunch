@@ -1,8 +1,10 @@
+"use client";
+
 import type { CSSProperties, PointerEvent } from "react";
-import xIcon from "../assets/socials/x.svg";
-import linkedinIcon from "../assets/socials/linkedin.svg";
-import mailIcon from "../assets/socials/mail.svg";
 import { onHoverOffSfx, onHoverSfx } from "../lib/sfx";
+const xIcon = "/assets/socials/x.svg";
+const linkedinIcon = "/assets/socials/linkedin.svg";
+const mailIcon = "/assets/socials/mail.svg";
 
 // `w` and `h` are each icon's shown size in Figma px; `h` keeps the SVG's own proportions.
 const socials = [

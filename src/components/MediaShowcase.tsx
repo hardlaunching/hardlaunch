@@ -1,11 +1,14 @@
+"use client";
+
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import siteFrame from "../assets/frames/site.svg";
-import videoFrame from "../assets/frames/video.svg";
 import { mediaShowcase, type MediaComponent, type MediaExample } from "../data/content";
 import { useIntroRevealed } from "../lib/intro";
 import { useDrag, type Inset } from "../lib/useDrag";
 import { useFollow } from "../lib/useFollow";
+import { showLaunch } from "./Launches";
 import { SlideMedia, useReducedMotion } from "./CyclingMedia";
+const siteFrame = "/assets/frames/site.svg";
+const videoFrame = "/assets/frames/video.svg";
 
 // The cards can be dragged around the hero, inside these margins (in rem). The
 // top and bottom ones are cloud lines, from --media-top and
@@ -83,16 +86,23 @@ function Screen({ item, index, step }: { item: MediaComponent; index: number; st
 }
 
 // The company pill, then the year printed straight onto the surface it sits on.
-// Keyed so it pops when the example changes.
+// Keyed so it pops when the example changes. Clicking it opens the company's
+// row in the directory.
 function Label({ example, index }: { example: MediaExample; index: number }) {
   const { bg, fg } = example.tag;
   return (
-    <div className="media-label" key={index}>
+    <button
+      type="button"
+      className="media-label"
+      key={index}
+      aria-label={`${example.name} in the directory`}
+      onClick={() => showLaunch(example.id)}
+    >
       <span className="tag" style={{ "--pill": bg, "--pill-fg": fg, color: fg } as CSSProperties}>
         {example.name}
       </span>
       <span className="media-year">{example.year}</span>
-    </div>
+    </button>
   );
 }
 
@@ -266,9 +276,11 @@ function MediaCard({
 }
 
 function useCanDrag() {
-  const [can, setCan] = useState(canDrag);
+  // Not on the server; checked once the page is running in the browser.
+  const [can, setCan] = useState(false);
   useEffect(() => {
     const onChange = () => setCan(canDrag());
+    onChange();
     window.addEventListener("resize", onChange);
     return () => window.removeEventListener("resize", onChange);
   }, []);

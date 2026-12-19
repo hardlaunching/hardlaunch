@@ -36,15 +36,16 @@ const LOREM: Block[] = [
 ];
 
 // A post's day, as the list shows it ("Dec 2026") and as the post itself
-// does ("December 14, 2026"). Read as a calendar day, whatever the time zone.
-const day = (post: Post) => {
-  const [y, m, d] = post.published.split("-").map(Number);
+// does ("December 14, 2026"). Takes the YYYY-MM-DD string and reads it as a
+// calendar day, whatever the time zone.
+const day = (published: string) => {
+  const [y, m, d] = published.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));
 };
-export const monthOf = (post: Post) =>
-  day(post).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-export const dayOf = (post: Post) =>
-  day(post).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+export const monthOf = (published: string) =>
+  day(published).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+export const dayOf = (published: string) =>
+  day(published).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export const POSTS: Post[] = [
   {

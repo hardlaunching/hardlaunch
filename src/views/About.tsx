@@ -1,3 +1,5 @@
+"use client";
+
 import { TEAM } from "../data/pages";
 import { PageHeader } from "./PageHeader";
 

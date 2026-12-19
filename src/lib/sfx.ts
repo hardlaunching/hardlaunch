@@ -1,7 +1,6 @@
-/// <reference types="vite/client" />
 // Hover sound for buttons and logos. Each play is slightly different: the
 // pitch and volume are nudged at random so repeat hovers don't sound robotic.
-import hoverUrl from "../assets/sfx/menu-hover-1.wav";
+const hoverUrl = "/assets/sfx/menu-hover-1.wav";
 
 export const HOVER_SFX = {
   volume: 0.25, // 0–1, before randomization

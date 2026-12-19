@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef } from "react";
 
 type CursorState = "arrow" | "point" | "open" | "grab" | "prev" | "next";
