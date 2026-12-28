@@ -18,6 +18,11 @@ export function showLaunch(id: string) {
 // rem: clear of the logo and the top blur (.top-blur's --reach).
 const SHOW_TOP = 16;
 
+// On phones this company's row opens by itself, once. It waits until the list is
+// `ahead` (% of the screen's height) from coming into view: early enough to be open
+// by the time it's seen, but not while the top of the page is still loading.
+const AUTO_OPEN = { id: "coframe", ahead: 50 };
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // "https://www.acme.com/en-US" -> "acme.com"
@@ -674,6 +679,23 @@ export function Launches({ launches }: { launches: Launch[] }) {
     };
     window.addEventListener(SHOW_EVENT, onShow);
     return () => window.removeEventListener(SHOW_EVENT, onShow);
+  }, []);
+
+  // Opens AUTO_OPEN's row on phones, unless another is already open (a card's
+  // label, which gets here by showLaunch).
+  useEffect(() => {
+    const el = list.current;
+    if (!el || !launches.some(({ id }) => id === AUTO_OPEN.id)) return;
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        near.disconnect();
+        if (matchMedia("(max-width: 899px)").matches) setOpenId((current) => current ?? AUTO_OPEN.id);
+      },
+      { rootMargin: `0px 0px ${AUTO_OPEN.ahead}% 0px` },
+    );
+    near.observe(el);
+    return () => near.disconnect();
   }, []);
 
   // The entrance. Each row fades in as it scrolls into view (that part is in

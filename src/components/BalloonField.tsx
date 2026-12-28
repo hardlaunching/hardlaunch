@@ -433,6 +433,7 @@ export function BalloonField({ logoRef }: Props) {
     // them isn't guaranteed to agree with performance.now().
     let last = 0; // 0 until the first frame after starting
     let escaping = false;
+    let over = false;
     const frame = (now: number) => {
       syncLogo();
       world.swayReach = tuning.current.sky.sway;
@@ -443,11 +444,17 @@ export function BalloonField({ logoRef }: Props) {
         world.afloat = phone ? 0 : tuning.current.sky.count;
         const from = horizon();
         world.recycle(EXIT_MARGIN, from, from + RESPAWN_DEPTH);
+        // On phones none come back: once the last has gone, there's nothing left to do.
+        if (phone && world.bodies.every((b) => b.parked)) {
+          over = true;
+          raf = 0;
+          return;
+        }
       }
       raf = requestAnimationFrame(frame);
     };
     const start = () => {
-      if (raf || holding) return;
+      if (raf || holding || over) return;
       last = 0;
       raf = requestAnimationFrame(frame);
     };
@@ -474,7 +481,7 @@ export function BalloonField({ logoRef }: Props) {
 
     // The parallax, drawn as soon as the page scrolls.
     const shift = () => {
-      if (reduced) return;
+      if (reduced || over) return;
       const y = Math.min(Math.max(window.scrollY, 0), hero.offsetHeight) * SCROLL_LAG;
       if (y === world.shiftY) return; // scrolled past them: nothing to draw
       world.shiftY = y;

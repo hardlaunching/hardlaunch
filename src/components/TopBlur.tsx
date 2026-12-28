@@ -17,9 +17,12 @@ export function TopBlur() {
     const el = band.current;
     if (!el) return;
     let frame = 0;
+    let drawn = -1;
     const apply = () => {
       frame = 0;
       const t = Math.min(1, Math.max(0, (window.scrollY - START_AT) / (FULL_AT - START_AT)));
+      if (t === drawn) return; // the same as it is: nothing to redraw
+      drawn = t;
       // Eased in and out, so it neither pops in at the start nor stops abruptly.
       // This scales the blur itself: fading the band's opacity instead would cut
       // its backdrop blur off from the page under it, blurring nothing.

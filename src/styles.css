@@ -2409,6 +2409,15 @@ html[data-riso="assets"] .site-logo img {
   }
 }
 
+@keyframes tagline-drift {
+  from {
+    transform: translateY(calc(var(--depth) * -100svh));
+  }
+  to {
+    transform: translateY(calc(var(--depth) * 100svh));
+  }
+}
+
 @keyframes tagline-drift-out {
   from {
     translate: 0 0;
@@ -2449,41 +2458,92 @@ html[data-riso="assets"] .site-logo img {
   transition-duration: 900ms;
 }
 
-/* Phones and touch screens. A finger's scroll carries on by itself, and the
-   browser draws the page a little after it moves, so here the pinned stretch
-   keeps one length (`steady` in Tagline.tsx) and nothing in it is moved by the
-   scroll, neither the pin nor the last line's shapes: that trails it, shakes, and
-   is work on every frame of it. */
+/* Phones and touch screens (lib/touch.ts). A finger's scroll carries on by
+   itself, and the browser draws the page a little after it moves, so here
+   nothing is pinned or moved by the scroll, which would trail it and shake. The
+   tagline plays by the clock instead (Tagline.tsx). */
 @media (max-width: 899px), (hover: none) {
   .hero:has(> .hero-grid[data-layout="media"]) {
-    --tagline-scroll: 220svh;
+    --tagline-scroll: 0px;
   }
 
-  /* Until the tagline has played, the page ends with it (hold in Tagline.tsx).
-     What's below is set aside rather than hidden, off the bottom of the screen
-     where fixed things add nothing to the page's length: it keeps its layout, and
-     still counts as further down for everything that asks where it is. */
-  html[data-tagline-hold] :is(.launches, .site-footer) {
-    position: fixed;
-    top: 300vh;
-    left: 0;
-    right: 0;
+  /* Until it has played, the first swipe that would go past the tagline comes to
+     rest on it instead. The browser does this itself, as part of the swipe. */
+  html[data-tagline-snap] {
+    scroll-snap-type: y proximity;
   }
 
-  /* On layers of their own, drawn before they're called for, so a pop only
-     fades and scales what's there already. */
-  .tagline-below-pin,
-  .tagline-asset,
+  html[data-tagline-snap] .tagline-below {
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+  }
+
+  /* Softer than on desktop, where the scroll's own pace carries them: each set
+     eases in, one after another, and clears before the next. */
+  .tagline-piece[data-shown] {
+    transition-duration: 420ms, 420ms, 500ms;
+  }
+
+  .tagline-asset {
+    scale: 0.92;
+    transition:
+      opacity 200ms ease-out,
+      scale 200ms ease-out;
+  }
+
+  .tagline-asset[data-shown] {
+    transition:
+      opacity 260ms ease-out,
+      scale 480ms var(--ease-out);
+    transition-delay: calc(var(--order) * 70ms);
+  }
+
+  /* No will-change on the images and shapes: forty layers of their own, all drawn
+     as the tagline comes near the screen, held up the scroll right there. Each
+     gets one by itself for as long as it fades. */
+
+  /* Its shapes ease in behind the light, rather than popping with the line. */
   .tagline-logo {
-    will-change: transform, opacity;
+    scale: 0.8;
   }
 
-  .tagline-shapes[data-shown] :is(.tagline-logo, .tagline-logo img) {
+  .tagline-shapes[data-shown] .tagline-logo {
+    transition:
+      opacity 600ms ease-out,
+      scale 900ms var(--ease-out);
+    transition-delay: calc(var(--delay) + 300ms);
+  }
+
+  /* Drawn before they're called for (TOUCH_DRAW in Tagline.tsx). */
+  .tagline-shapes[data-drawn] .tagline-logo {
+    will-change: transform, scale, opacity;
+  }
+
+  /* The last line's shapes still drift. With no pinned stretch between coming and
+     going it's one movement, so one animation on each does it. */
+  .tagline-shapes[data-shown] .tagline-logo img {
     animation: none;
+  }
+
+  .tagline-below .tagline-shapes[data-shown] .tagline-logo {
+    animation-name: tagline-drift;
+    animation-range: entry calc(var(--middle) - 100svh) exit calc(100% - var(--middle) + 100svh);
   }
 
   .tagline-below:is([data-catch], [data-release]) .tagline-below-pin {
     animation: none;
+  }
+
+  /* Shrinks and grows in one go, once the page leaves its top or is back there
+     (Logo.tsx): the browser runs it by itself, however busy the page is. */
+  .site-logo {
+    transition: transform 460ms var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site-logo {
+      transition: none;
+    }
   }
 
   /* When scrolling outruns the drawing, what's behind shows for a moment. That's
