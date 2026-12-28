@@ -939,15 +939,9 @@ html:has(.not-found) .sky-stand-in {
 /* A strip of paper with a blue glow round it. */
 .about-note {
   display: block;
-  padding: 0.35em 0;
+  padding: 3.4cqw 6cqw;
   background: #fff;
   box-shadow: 0 0 1rem rgba(0, 174, 255, 0.35);
-  color: #ff9be6;
-  font-size: 7.6cqw;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  text-align: center;
-  white-space: nowrap;
 }
 
 /* It all comes in with the white, behind the colors: the unicorn and text
@@ -1374,6 +1368,8 @@ html:is([data-route="entering"], [data-route="entered"]) main .page-body.about {
 
   .about-drag {
     rotate: var(--phone-turn);
+    /* A swipe up or down that starts on a photo still scrolls the page. */
+    touch-action: pan-y;
   }
 
   /* The photos over the folder, both in view at once. */

@@ -27,6 +27,9 @@ export const INTRO = {
   cloudColorDuration: 1200,
   // 3. Tagline. Starts just before the logo lands so the page never waits on it.
   tagline: 2450,
+  // When the page comes alive: the videos play and the slides after them load.
+  // That holds the page up for a moment, so on phones it's once the cards are in.
+  reveal: 2450,
   socials: 2300, // and the sound toggle, a little before the tagline
   socialsStagger: 70,
   socialsDuration: 760,
@@ -42,6 +45,29 @@ export const INTRO = {
   bounceDecay: 0.9, // how fast swings shrink: 0.3 rings on a long time, 1 dies out quickly
   bounceOvershoot: 0.3, // size of the first swing past full size (0.2 = 20%). Must be above 0.
 };
+
+// Phones get a much shorter version, with the cards up soon after the logo: people
+// there go straight to scrolling. The lift still waits until the last balloon has
+// popped in and been seen for a moment. The timing of --sky-stretch in styles.css goes with it.
+const PHONE = typeof window !== "undefined" && matchMedia("(max-width: 899px)").matches;
+if (PHONE) {
+  Object.assign(INTRO, {
+    balloonPop: 80,
+    balloonStagger: 30,
+    lift: 950,
+    white: 1150,
+    whiteDuration: 1300,
+    cloudColor: 1400,
+    cloudColorDuration: 1000,
+    tagline: 1750,
+    socials: 1950, // once it is clear of these too
+    socialsStagger: 50,
+    shine: 2250,
+    content: 1750, // once the logo is clear of the first card
+    contentStagger: 90,
+    reveal: 2700,
+  });
+}
 
 // Sampled into a CSS linear() curve, since a spring can't be written as a bezier.
 function buildBounceEasing(bounceSwings: number = INTRO.bounceSwings) {
@@ -77,8 +103,9 @@ const ASSET_TIMEOUT = 1500;
 // How blurred things start before they fade in and sharpen.
 const FADE_BLUR = "0.8rem";
 const SCROLL_LOCK = "intro-lock";
-// When the logo and the white have both come to rest.
-const SETTLED = Math.max(INTRO.lift + INTRO.liftDuration, INTRO.white + INTRO.whiteDuration);
+// When the logo and the white have both come to rest, and the page is past the
+// hold-up of coming alive, so that never lands in someone's first scroll.
+const SETTLED = Math.max(INTRO.lift + INTRO.liftDuration, INTRO.white + INTRO.whiteDuration, INTRO.reveal + 100);
 
 const root = () => document.documentElement;
 
@@ -158,18 +185,32 @@ export function useIntroRevealed() {
 let assets: Promise<unknown> | undefined;
 
 export function introAssetsReady() {
+  // On phones only what the intro opens with holds it up. The cards' images
+  // start on their way here too, but one that's slow no longer delays them all.
+  if (PHONE && !assets) document.querySelectorAll<HTMLImageElement>(".media-card img").forEach((img) => void img.decode().catch(() => {}));
+  const awaited = PHONE ? ".site-logo img, .balloon img" : ".site-logo img, .balloon img, .hero-grid img";
   assets ??= Promise.race([
     Promise.all(
       // The thumbnails too: they first paint mid-intro, and decoding them then
       // stalls the frame the balloons are rising in. Not the slides that are
       // still hidden behind another: they'd only hold the intro up.
-      [...document.querySelectorAll<HTMLImageElement>(".site-logo img, .balloon img, .hero-grid img")]
+      [...document.querySelectorAll<HTMLImageElement>(awaited)]
         .filter((img) => !img.closest('.slide[data-active="false"]'))
         .map((img) => img.decode().catch(() => {})),
     ),
     new Promise((resolve) => setTimeout(resolve, ASSET_TIMEOUT)),
   ]);
   return assets;
+}
+
+// Runs `then` `ms` into the intro, by the clock its animations run on. That clock
+// only starts with the first frame they're drawn in, which a busy phone can be
+// late with; a timeout wouldn't wait for it, and would go off ahead of them.
+// Cancel what it returns to call it off.
+export function introBeat(el: Element, ms: number, then: () => void) {
+  const beat = el.animate(null, { duration: ms });
+  beat.onfinish = then;
+  return beat;
 }
 
 // Uses the individual `scale` property so it never fights a `transform` that
@@ -184,6 +225,7 @@ export function introAssetsReady() {
 // balloons were rising.
 export function pop(el: Element, delay: number, from: number, duration = 640, easing?: string, blur = true) {
   easing ??= bounceEasing ??= buildBounceEasing();
+  blur &&= !PHONE; // too heavy for a phone to redraw every frame
   const filter = (amount: string) => (blur ? { filter: `blur(${amount})` } : {});
   const animation = el.animate(
     [
@@ -201,6 +243,17 @@ export function pop(el: Element, delay: number, from: number, duration = 640, ea
   return animation;
 }
 
+// The landing page's cards, `first` being the large one. On phones they rise and
+// fade into place instead of bouncing: only what a phone can move without
+// redrawing them.
+function enterCard(el: Element, delay: number, first: boolean) {
+  if (!PHONE) return pop(el, delay, first ? 0.94 : 0.88);
+  return el.animate(
+    { opacity: [0, 1], transform: ["translateY(2.8rem) scale(0.97)", "none"] },
+    { delay, duration: 800, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" },
+  );
+}
+
 // The pop the hero's social buttons come in with, for anything else that
 // should match them (the directory's header pills).
 export const popButton = (el: Element, delay: number) =>
@@ -215,7 +268,7 @@ export function popHero(hero: Element) {
   if (!root().dataset.route) return;
   const running: Animation[] = [];
   hero.querySelectorAll(".main-thumb, .side-thumb, .media-card").forEach((el, step) => {
-    running.push(pop(el, RETURN.content + step * RETURN.stagger, step === 0 ? 0.94 : 0.88));
+    running.push(enterCard(el, RETURN.content + step * RETURN.stagger, step === 0));
   });
   [...hero.querySelectorAll(".social")]
     .filter((button) => button.getClientRects().length > 0)
@@ -289,7 +342,7 @@ export function playIntro() {
 
     // Thumbnails and menu share the same steps, so they run down the page together.
     find(".main-thumb, .side-thumb, .media-card").forEach((el, step) =>
-      running.push(pop(el, contentAt(step), step === 0 ? 0.94 : 0.88)),
+      running.push(enterCard(el, contentAt(step), step === 0)),
     );
     find(".nav-icons").forEach((el, step) => running.push(pop(el, contentAt(step), 0.6, 580)));
     for (const sidebar of find(".sidebar")) {
@@ -306,7 +359,7 @@ export function playIntro() {
     revealTimer = window.setTimeout(() => {
       delete root().dataset.intro;
       reveal();
-    }, INTRO.tagline);
+    }, INTRO.reveal);
     unlockTimer = window.setTimeout(unlockScroll, SETTLED);
   });
 

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { useDialKit } from "../lib/dials";
 import { BalloonWorld, type Body } from "../lib/balloons";
 import { balloons } from "../lib/companies";
-import { INTRO, LIFT_CURVE, introAssetsReady, isIntroPending, pop } from "../lib/intro";
+import { INTRO, LIFT_CURVE, introAssetsReady, introBeat, isIntroPending, pop } from "../lib/intro";
 import type { Point } from "../data/content";
 import { BALLOON_DEFAULT } from "./Logo";
 import { onHoverOffSfx, onHoverSfx } from "../lib/sfx";
@@ -487,8 +487,7 @@ export function BalloonField({ logoRef }: Props) {
     syncToScroll();
 
     let cancelled = false;
-    let releaseTimer = 0;
-    let showTimer = 0;
+    const beats: Animation[] = [];
     const pops: Animation[] = [];
     if (intro) {
       introAssetsReady().then(() => {
@@ -500,7 +499,7 @@ export function BalloonField({ logoRef }: Props) {
         // When the waiting balloons show and start to peek out of the clouds.
         const { lift, waiting: wait } = tuning.current;
         const showAt = INTRO.white + INTRO.whiteDuration * wait.show;
-        releaseTimer = window.setTimeout(() => {
+        const release = () => {
           holding = false;
           if (BALLOON_MODE === "top") {
             // They all let go together and float straight up from where they
@@ -555,15 +554,17 @@ export function BalloonField({ logoRef }: Props) {
           });
           escaping = true;
           start();
-        }, INTRO.lift);
+        };
+        beats.push(introBeat(hero, INTRO.lift, release));
         // Hidden until the clouds are there to hide them.
-        showTimer = window.setTimeout(() => {
+        const showWaiting = () => {
           for (const b of waitingBodies) {
             if (b.surface === undefined) b.hidden = false;
             b.el.style.visibility = "";
             b.el.animate({ opacity: [0, 1] }, { duration: WAITING_FADE, easing: "ease-out" });
           }
-        }, showAt);
+        };
+        beats.push(introBeat(hero, showAt, showWaiting));
       });
     } else {
       // Back from the blog or about page: skip to where the intro leaves the
@@ -603,8 +604,7 @@ export function BalloonField({ logoRef }: Props) {
 
     return () => {
       cancelled = true;
-      clearTimeout(releaseTimer);
-      clearTimeout(showTimer);
+      beats.forEach((beat) => beat.cancel());
       pops.forEach((animation) => animation.cancel());
       stop();
       visibility.disconnect();

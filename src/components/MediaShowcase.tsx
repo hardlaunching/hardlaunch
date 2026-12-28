@@ -8,8 +8,8 @@ import { useFollow } from "../lib/useFollow";
 import { showLaunch } from "./Launches";
 import { SlideMedia, useReducedMotion } from "./CyclingMedia";
 import { Zine } from "./Zine";
-const siteFrame = "/assets/frames/site.svg";
-const videoFrame = "/assets/frames/video.svg";
+const siteFrame = "/assets/frames/site.webp";
+const videoFrame = "/assets/frames/video.webp";
 
 // The cards can be dragged around the hero, inside these margins (in rem). The
 // top and bottom ones are cloud lines, from --media-top and

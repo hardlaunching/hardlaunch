@@ -20,6 +20,7 @@ import { HalftonePhoto } from "./HalftonePhoto";
 const POP = {
   duration: 420, // ms, as the stickers'
   line: 36, // how far up the screen the folder's top edge gets first, in % of its height
+  phoneLine: 8, // the same on phones, where it fills the screen, so waiting longer leaves a blank one
 };
 
 // Every version of one part of the folder, laid over each other, with the chosen
@@ -43,7 +44,7 @@ function layers(
 function Folder({ team, person, ref }: { team: Teammate[]; person: Teammate; ref: Ref<HTMLDivElement> }) {
   return (
     <div className="team-folder" ref={ref} aria-live="polite">
-      <img className="team-folder-art" src="/assets/frames/team.svg" alt="" draggable={false} />
+      <img className="team-folder-art" src="/assets/frames/team.webp" alt="" draggable={false} />
       <div className="team-swatch" style={{ background: person.pastel }} />
       {layers(team, person, (of) => of.id, (of, on) => (
         <div className="team-avatar team-layer" data-on={on}>
@@ -118,7 +119,7 @@ export function Team({ team }: { team: Teammate[] }) {
         const spring = getComputedStyle(el).getPropertyValue("--ease-spring").trim() || undefined;
         popping = pop(el, 0, 0.94, POP.duration, spring, false);
       },
-      { rootMargin: first ? "0px" : `0px 0px -${POP.line}% 0px` },
+      { rootMargin: first ? "0px" : `0px 0px -${matchMedia("(max-width: 899px)").matches ? POP.phoneLine : POP.line}% 0px` },
     );
     el.dataset.waiting = "";
     reached.observe(el);

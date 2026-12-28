@@ -119,7 +119,7 @@ export function Sidebar({ active }: { active?: Section }) {
         const content = (
           <>
             <span className="nav-icons" aria-hidden="true">
-              <img className={`nav-icon nav-icon-${item.icon}`} src={`/assets/hero/nav-${item.icon}.svg`} alt="" />
+              <img className={`nav-icon nav-icon-${item.icon}`} src={`/assets/hero/nav-${item.icon}.webp`} alt="" />
             </span>
             <span className="nav-label" aria-hidden="true">{item.label}</span>
           </>

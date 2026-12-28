@@ -43,7 +43,7 @@
   --blue: #00aeff;
   --sky-light: #7ad6ff; /* the sky low down, behind the clouds (.hero-bg) */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  /* How much larger than shown the filtered SVG art is drawn (see .site-logo img). */
+  /* How much larger than shown the filtered SVG art is drawn (see .social img). */
   --oversample: 3;
   /* Hero layout, top to bottom: the logo (Logo.tsx places it), then the
      tagline under it, then the thumbnails. */
@@ -343,8 +343,8 @@ html.custom-cursor * {
 .logo-shine {
   position: absolute;
   inset: 0;
-  -webkit-mask: url("/assets/hero/logo.svg") center / 100% 100% no-repeat;
-  mask: url("/assets/hero/logo.svg") center / 100% 100% no-repeat;
+  -webkit-mask: url("/assets/hero/logo.webp") center / 100% 100% no-repeat;
+  mask: url("/assets/hero/logo.webp") center / 100% 100% no-repeat;
   /* Hard light: the pale parts of a band brighten the logo under them and the
      deeper parts tint it, so the logo's own shading still shows through. */
   mix-blend-mode: soft-light;
@@ -386,10 +386,18 @@ html.custom-cursor * {
   );
 }
 
+/* Already a picture of its SVG, several times its size (scripts/render-frames.mjs). */
+.site-logo img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* Safari draws the filters inside an SVG image at one pixel per CSS pixel, which
    looks soft on dense screens. So the filtered art is laid out --oversample
    times larger, centered on its box, and scaled back down to its real size. */
-.site-logo img,
 .social img,
 .balloon img,
 .launch-logo img,
@@ -576,6 +584,13 @@ html.custom-cursor * {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
+}
+
+@media (max-width: 899px) {
+  .hero-bg {
+    transition-duration: 1300ms;
+    transition-delay: 1150ms;
+  }
 }
 
 html[data-intro="pending"] .hero-bg {
@@ -765,6 +780,12 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   /* These images are drawn oversampled, so the tile is too. */
   -webkit-mask-size: auto, calc(var(--riso-tile-size) * var(--oversample));
   mask-size: auto, calc(var(--riso-tile-size) * var(--oversample));
+}
+
+/* All but the logo, which is drawn at its own size. */
+html[data-riso="assets"] .site-logo img {
+  -webkit-mask-size: auto, var(--riso-tile-size);
+  mask-size: auto, var(--riso-tile-size);
 }
 
 /* Riso controls: a tab on the right edge that opens a panel of sliders. Sized
@@ -1459,7 +1480,8 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   position: relative;
 }
 
-/* The Figma art fills the frame; the screen sits over its inset area. */
+/* The Figma art fills the frame; the screen sits over its inset area. A picture
+   of the SVG at 4x (scripts/render-frames.mjs), which stays sharp on phones. */
 .media-frame-art {
   display: block;
   width: 100%;
@@ -1587,7 +1609,7 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   bottom: 0;
   aspect-ratio: 305.025 / 183.84;
   border-radius: calc(7 / 305.025 * 100%) / calc(7 / 183.84 * 100%);
-  background: url("/assets/frames/zine.svg") center / 100% 100% no-repeat;
+  background: url("/assets/frames/zine.webp") center / 100% 100% no-repeat;
   box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.12); /* the other cards' */
 }
 
@@ -2342,7 +2364,7 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
    its pinning and letting go are (.tagline-below-pin): from a screen before it
    pins, and to a screen after it lets go. One's on the logo, by transform, and
    the other on the image in it, so they add up. That one's by translate: the
-   image's transform is what scales it down to size (see .site-logo img). */
+   image's transform is what scales it down to size (see .social img). */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .tagline-shapes[data-shown] :is(.tagline-logo, .tagline-logo img) {
@@ -2406,6 +2428,65 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 /* A slower crossfade than the other layouts, to match the slow cycle. */
 .media-screen .slide {
   transition-duration: 900ms;
+}
+
+/* Phones and touch screens. A finger's scroll carries on by itself, and the
+   browser draws the page a little after it moves, so here the pinned stretch
+   keeps one length (`steady` in Tagline.tsx) and the pin isn't eased by the
+   scroll: that trails it and shakes. (The last line's shapes still drift with it,
+   tagline-drift above: so little that trailing doesn't show.) */
+@media (max-width: 899px), (hover: none) {
+  .hero:has(> .hero-grid[data-layout="media"]) {
+    --tagline-scroll: 160svh; /* the last third of a screen is after the last line (STEADY_LAST) */
+  }
+
+  .tagline-below:is([data-catch], [data-release]) .tagline-below-pin {
+    animation: none;
+  }
+
+  /* When scrolling outruns the drawing, what's behind shows for a moment. That's
+     the blue, which used to run the whole height of the hero under one big
+     sheet of white. So the blue ends not far below the clouds, even at their
+     lowest (BACKGROUND_LAG in Sky.tsx), the white over it soon after, and the
+     hero itself is white. */
+  .hero {
+    --sky-end: max(110rem, 110lvh);
+    background: #fff;
+  }
+
+  .hero .hero-bg {
+    bottom: auto;
+    height: min(100%, var(--sky-end));
+  }
+
+  .hero .sky > .hero-white {
+    bottom: auto;
+    height: calc(var(--sky-end) + 36rem);
+  }
+
+  /* Likewise the page: blue at its ends, for the browser's bars, and white
+     between (Shell.tsx). */
+  body {
+    background: none;
+  }
+
+  html[data-on-white] {
+    background: #fff;
+  }
+
+  /* Lighter, shorter blurs at the top and bottom of the screen, two layers each. */
+  .top-blur,
+  .bottom-blur {
+    --reach: 9rem;
+  }
+
+  :is(.top-blur, .bottom-blur) span:nth-child(2) {
+    --blur: 0.3rem;
+  }
+
+  :is(.top-blur, .bottom-blur) span:nth-child(n + 3) {
+    display: none;
+  }
 }
 
 /* Phones: the hand placement doesn't fit, so two columns in a plain grid. */
@@ -2474,7 +2555,6 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 
   .hero:has(> .hero-grid[data-layout="media"]) {
     --tagline-below-size: 1.7rem;
-    --tagline-scroll: 330svh;
   }
 
   .tagline-below-text {
@@ -2774,7 +2854,7 @@ html.intro-lock body {
   transform: translateY(-50%);
 }
 
-/* Sized and oversampled with the other filtered SVGs (see .site-logo img). */
+/* Sized and oversampled with the other filtered SVGs (see .social img). */
 .launch-logo img {
   -webkit-user-drag: none;
 }
@@ -2896,6 +2976,11 @@ html.intro-lock body {
   );
   mask-image: var(--horizontal), var(--vertical);
   mask-composite: intersect;
+}
+
+/* Phones only (the max-width block below). */
+.launch-scroll {
+  display: none;
 }
 
 .launch-edge[data-side="left"] {
@@ -3572,9 +3657,34 @@ html.intro-lock body {
     --clouds-height: 34rem;
   }
 
+  /* Clear of the menu along the bottom. */
   .footer-content {
     width: 100%;
-    padding: 0 1.6rem;
+    padding: 0 1.6rem 9rem;
+  }
+
+  /* A swipe up or down that starts on a balloon still scrolls the page. */
+  .balloon {
+    touch-action: pan-y;
+  }
+
+  /* Links drawn small get a finger-sized area to tap. */
+  .launch-website,
+  .footer-note a {
+    position: relative;
+  }
+
+  .social::before,
+  .launch-website::before,
+  .footer-note a::before {
+    content: "";
+    position: absolute;
+    inset: -1rem -0.8rem;
+  }
+
+  .launch-website::before,
+  .footer-note a::before {
+    inset: -1.3rem -0.8rem;
   }
 
   .footer-mark {
@@ -3606,13 +3716,45 @@ html.intro-lock body {
     display: none;
   }
 
+  /* The images run the whole width of the screen, out through the section's
+     padding (.launches), and off its sides with no blur or fade. */
+  .launch-strip {
+    margin-inline: -1.6rem;
+  }
+
   .launch-tiles-wrap {
-    --edge: 6rem;
+    --edge: 0px;
   }
 
   .launch-tiles {
-    padding-left: 5.8rem;
+    padding-inline: 7.4rem 1.6rem; /* the first still starts under the row's name */
+    padding-bottom: 1.4rem;
     gap: 0.8rem;
+    mask-image: none;
+  }
+
+  .launch-edge {
+    display: none;
+  }
+
+  /* How far through the images it is, from --shown and --along (Launches.tsx). */
+  .launch-tiles-wrap[data-scrolls]:not([data-zoomed]) .launch-scroll {
+    display: block;
+    width: 10rem;
+    height: 0.4rem;
+    margin: 0 auto 2rem;
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--blue) 18%, #fff);
+    overflow: hidden;
+  }
+
+  .launch-scroll span {
+    display: block;
+    width: calc(var(--shown) * 100%);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--blue);
+    transform: translateX(calc(var(--along) * (1 / var(--shown) - 1) * 100%));
   }
 
   .launch-tile {
@@ -3624,7 +3766,7 @@ html.intro-lock body {
   }
 
   .launch-zoom {
-    padding-inline: 5.8rem;
+    padding-inline: 1.6rem;
   }
 
   .launch-zoom-caption {
@@ -3634,7 +3776,7 @@ html.intro-lock body {
   .launch-about {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 1.6rem;
-    padding-left: 5.8rem;
+    padding-inline: 7.4rem 1.6rem;
     font-size: 1.25rem;
   }
 

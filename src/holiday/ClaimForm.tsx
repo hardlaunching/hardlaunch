@@ -39,7 +39,7 @@ export function ClaimForm() {
   if (status === "sent") {
     return (
       <div className="claim-card dotted claim-done" role="status">
-        <img className="claim-done-icon" src="/holiday/icons/heart.svg" alt="" width={96} height={96} />
+        <img className="claim-done-icon" src="/holiday/icons/heart.webp" alt="" width={96} height={96} />
         <h2 className="claim-done-title">You’re on the list</h2>
         <p className="claim-done-text">
           Thanks, {name.trim().split(/\s+/)[0]}. Your merch in size {size} ships soon.

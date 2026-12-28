@@ -84,6 +84,24 @@ function SiteShell({ children }: { children: ReactNode }) {
     syncSky(firstLift.current ? "place" : "move", landed);
     firstLift.current = false;
   }, [sky, landed]);
+  // On phones the page behind everything is blue at the top and the footer, and
+  // white in between (html[data-on-white] in styles.css).
+  useEffect(() => {
+    const root = document.documentElement;
+    const footer = document.querySelector(".site-footer");
+    const update = () => {
+      const vh = window.innerHeight;
+      root.toggleAttribute("data-on-white", window.scrollY > vh && !!footer && footer.getBoundingClientRect().top > vh);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
   const [section, setSection] = useState<Section>("hero");
   const logoRef = useRef<HTMLHeadingElement>(null);
 

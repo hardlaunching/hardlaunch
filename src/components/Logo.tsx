@@ -90,7 +90,7 @@ export function Logo({
       >
         {/* The art and the light over it lean toward the cursor together. */}
         <span className="logo-art" ref={targetRef}>
-          <img src="/assets/hero/logo.svg" alt="" draggable={false} />
+          <img src="/assets/hero/logo.webp" alt="" draggable={false} />
           <span className="logo-shine" aria-hidden="true">
             <span />
             <span />

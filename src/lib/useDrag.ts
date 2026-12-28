@@ -212,6 +212,17 @@ export function useDrag<T extends HTMLElement>({
       raf = requestAnimationFrame(step);
     };
 
+    // The browser took the touch over to scroll the page (`touch-action: pan-y`
+    // on phones): it was never a drag, so the card goes back to where it was.
+    const onCancel = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      pos.x = drag.fromX;
+      pos.y = drag.fromY;
+      draw(pos.x, pos.y);
+      samples.splice(1);
+      onUp(e);
+    };
+
     // A resize moves the edges: settle back inside them.
     const onResize = () => {
       measure();
@@ -224,14 +235,14 @@ export function useDrag<T extends HTMLElement>({
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
-    el.addEventListener("pointercancel", onUp);
+    el.addEventListener("pointercancel", onCancel);
     window.addEventListener("resize", onResize);
     return () => {
       cancelAnimationFrame(raf);
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
-      el.removeEventListener("pointercancel", onUp);
+      el.removeEventListener("pointercancel", onCancel);
       window.removeEventListener("resize", onResize);
       root.classList.remove("is-grabbing");
       el.style.translate = "";

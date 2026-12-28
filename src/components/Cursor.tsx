@@ -13,8 +13,8 @@ const CURSORS: { state: CursorState; width: number; x: number; y: number; src?: 
   { state: "open", width: 39, x: 20, y: 24 },
   { state: "grab", width: 37, x: 19, y: 22 },
   // Over the left and right halves of a media card's image (MediaShowcase.tsx).
-  { state: "prev", width: 28, x: 14, y: 19, src: "/assets/cursors/prev.svg" },
-  { state: "next", width: 28, x: 14, y: 19, src: "/assets/cursors/next.svg" },
+  { state: "prev", width: 28, x: 14, y: 19, src: "/assets/cursors/prev.webp" },
+  { state: "next", width: 28, x: 14, y: 19, src: "/assets/cursors/next.webp" },
 ];
 
 function stateFor(target: EventTarget | null): CursorState {

@@ -17,7 +17,7 @@ export function Holiday() {
         <div className="holiday-top">
           <header className="holiday-header">
             <a href="https://hardlaunch.company" aria-label="Hard Launch">
-              <img src="/holiday/wordmark-3d.svg" alt="" width={264} height={113} />
+              <img src="/holiday/wordmark-3d.webp" alt="" width={264} height={113} />
               <SnowCap />
             </a>
           </header>

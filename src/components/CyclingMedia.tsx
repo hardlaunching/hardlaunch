@@ -67,6 +67,9 @@ export function SlideMedia({ slide, active, playing = true }: { slide: Slide; ac
         className="slide-media slide-video"
         src={slide.src}
         poster={slide.poster}
+        // Behind it as well: Safari drops the poster as the video starts, a moment
+        // before it has a frame to show, and the card would flash blank.
+        style={slide.poster ? { background: `url("${slide.poster}") center / cover no-repeat` } : undefined}
         muted
         loop
         playsInline

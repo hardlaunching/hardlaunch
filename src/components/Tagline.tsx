@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { TAGLINE_WORDS, type TaglineAsset } from "../data/tagline";
+import { useIntroRevealed } from "../lib/intro";
 import { shineText } from "../lib/shine";
 import { onSkipTagline } from "../lib/taglineSkip";
 import { CoverFrame } from "./CoverFrame";
@@ -76,7 +77,7 @@ const GRID: Grid = { gap: [6.4, 5.4], reach: [58, 36], clear: [26, 7.5], size: 4
 // How many are together in each place: mostly one, and a few small groups.
 const GROUPS = [3, 1, 2, 1, 3, 1, 2, 1, 2, 1];
 const LOWEST = 25; // how far down its shapes can be: the hero, which cuts them off, ends just above the stage's end
-const POPS = 1100; // ms: over how long they pop in, one here, one there
+const POPS = { desktop: 1100, phone: 450 }; // ms: over how long they pop in, one here, one there
 
 type Cell = { x: number; y: number; size: number; fade: number; only: "desktop" | "phone" };
 
@@ -183,7 +184,7 @@ function popped(cells: Cell[], seed: number): (Cell & { delay: number })[] {
     const own = cells.filter((cell) => cell.only === only);
     const turns = own.map((_, i) => ({ i, at: random() })).sort((a, b) => a.at - b.at);
     const delays: number[] = [];
-    turns.forEach(({ i }, turn) => (delays[i] = Math.round(((turn + random()) / own.length) * POPS)));
+    turns.forEach(({ i }, turn) => (delays[i] = Math.round(((turn + random()) / own.length) * POPS[only])));
     return own.map((cell, i) => ({ ...cell, delay: delays[i] }));
   });
 }
@@ -207,19 +208,30 @@ function popped(cells: Cell[], seed: number): (Cell & { delay: number })[] {
 // stretch back (restore), so it lets go as smoothly as the first time. Links to something below it skip it
 // (lib/taglineSkip.ts), which doesn't count: it's set back to play once it's
 // below the screen again (rearm).
+// On phones and touch screens it's simpler (STEADY): the page keeps its length
+// and isn't moved while it plays, as that fights a finger's scroll. `t` just
+// follows the scroll over the whole pinned stretch until the last line is in;
+// then it's played, and stays so. The stretch goes once it's off the screen, with
+// the page at rest and no finger on it.
+const STEADY = "(max-width: 899px), (hover: none)";
 const STILL = 160; // ms without scrolling that count as stopped
+const STEADY_STILL = 300; // the same for STEADY, to be sure a flick has run out
 const FIRST_AT = 0.85;
 const WORDS_END = 0.62;
 const TURN = WORDS_END / TAGLINE_WORDS.length;
 const ENTER = 0.06; // when in its turn a word and its images come in,
 const LEAVE = 0.96; // and when the images go
 const LAST_AT = WORDS_END + ENTER * TURN; // when the last line comes in
+// Where that is in STEADY's pinned stretch. What's left holds it for a moment
+// before the page moves on: --tagline-scroll for phones in styles.css goes with it.
+const STEADY_LAST = 0.78;
 // However fast the scroll, it plays no faster than this, in ms: a word's turn,
 // and the last line before the page moves on. The page stays pinned until it's
 // done: when the scroll gets ahead of it, the page gets longer, and shrinks back
 // bit by bit while the last line is up. All in small steps, never a jump back,
 // since the scrollbar shows them.
 const WORD_TIME = 450;
+const STEADY_WORD_TIME = 220; // the same for STEADY, where the page doesn't wait for it
 const LAST_TIME = 1000;
 // Pinned scroll past what it's played over, so a quick one can't run out of it,
 // in screens. Part of --tagline-scroll in styles.css.
@@ -295,7 +307,7 @@ function AssetFrame({ asset }: { asset: TaglineAsset }) {
   return (
     <div className={`media-frame media-frame-${frame}`}>
       {(frame === "video" || frame === "site") && (
-        <img className="media-frame-art" src={`/assets/frames/${frame}.svg`} alt="" loading="lazy" decoding="async" draggable={false} />
+        <img className="media-frame-art" src={`/assets/frames/${frame}.webp`} alt="" loading="lazy" decoding="async" draggable={false} />
       )}
       <div className="media-screen">
         <img className="slide-media" src={src} alt="" loading="lazy" decoding="async" draggable={false} />
@@ -356,6 +368,20 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
     show(shapes.current, done);
   };
 
+  // The images wait for the intro, then all load, ahead of the scroll reaching
+  // them, so none pops up empty. Not the ones this size of screen never shows.
+  const revealed = useIntroRevealed();
+  useEffect(() => {
+    if (!revealed) return;
+    // A moment later, out of the way of everything else that starts then.
+    const timer = window.setTimeout(() => {
+      track.current?.querySelectorAll<HTMLImageElement>('img[loading="lazy"]').forEach((img) => {
+        if (img.getClientRects().length > 0) img.loading = "eager";
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [revealed, assets]);
+
   // Playing it through, and then taking the pinned stretch out of the page.
   // Before paint, so it can be skipped by a page change that lands past it.
   useLayoutEffect(() => {
@@ -364,6 +390,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
     const hero = el?.closest<HTMLElement>(".hero");
     if (!el || !box || !hero) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const steady = matchMedia(STEADY).matches;
     let frame = 0;
     let timer = 0;
     let stretched = hero.style.getPropertyValue("--tagline-scroll") !== "0px"; // is any of the pinned stretch left
@@ -468,6 +495,11 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
       const { vh, top, height } = measure();
       return top > vh || (window.scrollY < 2 && top + height / 2 >= FIRST_AT * vh);
     };
+    let touching = false;
+    const onTouch = (e: TouchEvent) => {
+      touching = e.touches.length > 0;
+      if (!touching && played.current) wait();
+    };
     let from = window.scrollY;
     const wait = () => {
       window.clearTimeout(timer);
@@ -477,13 +509,15 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
       from = window.scrollY;
       if (up && (skipped.current || (!stretched && !reduced)) && below()) {
         if (skipped.current) rearm();
-        else restore();
+        else if (!steady) restore();
         return;
       }
       if (!stretched) return;
       timer = window.setTimeout(() => {
-        if (measure().bottom < 0) remove();
-      }, STILL);
+        if (touching) return; // again once it lifts (onTouch)
+        const { vh, top, bottom } = measure();
+        if (bottom < 0 || (steady && top > vh)) remove();
+      }, steady ? STEADY_STILL : STILL);
     };
     const waitToRemove = () => {
       from = window.scrollY;
@@ -516,7 +550,23 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
     const tick = (now: number) => {
       frame = 0;
       if (played.current) return;
-      const { vh, top, height, scrolled, pinned } = measure();
+      const { vh, top, bottom, height, scrolled, pinned } = measure();
+      if (steady) {
+        const target = Math.min(1, Math.max(0, (scrolled / pinned / STEADY_LAST) * LAST_AT));
+        const most = at.current + ((last ? Math.min(now - last, 50) : 16) / STEADY_WORD_TIME) * TURN;
+        // Up at once; down no faster than it can be read, unless it's gone by.
+        at.current = reduced || bottom < 0 ? target : Math.min(target, most);
+        draw(top + height / 2 < FIRST_AT * vh, at.current);
+        if (at.current >= LAST_AT) {
+          played.current = playedOnce = true;
+          stop();
+          waitToRemove();
+          return;
+        }
+        last = at.current < target ? now : 0;
+        if (last) request();
+        return;
+      }
       // Past it all in one go (the End key, the scrollbar): nothing to hold.
       if (scrolled >= pinned) {
         finish(0);
@@ -607,6 +657,12 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
       box.removeAttribute("data-instant");
     };
 
+    if (steady) {
+      window.addEventListener("touchstart", onTouch, { passive: true });
+      window.addEventListener("touchend", onTouch, { passive: true });
+      window.addEventListener("touchcancel", onTouch, { passive: true });
+    }
+
     const release = onSkipTagline(() => {
       if (!played.current) {
         skipped.current = true;
@@ -633,7 +689,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
       // Back on the home page, at its top or on the way to a link's anchor.
       played.current = true;
       drawEnd();
-      if (reduced) remove();
+      if (reduced || steady) remove();
       else restore();
       waitToRemove();
     } else if (played.current) {
@@ -646,6 +702,9 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
       release();
       stop();
       window.clearTimeout(timer);
+      window.removeEventListener("touchstart", onTouch);
+      window.removeEventListener("touchend", onTouch);
+      window.removeEventListener("touchcancel", onTouch);
       window.removeEventListener("scroll", wait);
     };
   }, [placed]);

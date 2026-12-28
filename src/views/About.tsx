@@ -19,7 +19,13 @@ let picked = ABOUT_PIECES.length;
 
 function PieceArt({ piece }: { piece: Piece }) {
   if (piece.kind === "sticker") return <img src={piece.src} alt="" draggable={false} />;
-  if (piece.kind === "note") return <span className="about-note">{piece.text}</span>;
+  if (piece.kind === "note") {
+    return (
+      <span className="about-note">
+        <img src={piece.src} alt={piece.alt} draggable={false} />
+      </span>
+    );
+  }
   // The landing page's polaroid (.media-frame-polaroid in styles.css).
   return (
     <div className="media-frame media-frame-polaroid">

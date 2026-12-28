@@ -30,7 +30,7 @@ export function SnowCap() {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const img = new Image();
-    img.src = "/holiday/wordmark-snow.svg";
+    img.src = "/holiday/wordmark-snow.webp";
 
     // Layout, in CSS px, relative to the host (the wordmark link).
     let capX = 0, capY = 0, capW = 0, capH = 0, padX = 0, padY = 0, dpr = 1;

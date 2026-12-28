@@ -61,7 +61,8 @@ const EASE_RATE = 11; // how fast a row's image strip opens and closes; higher s
 const TILE_SCALE = 2.142; // tiles in content.ts (tileWidths) are drawn this much larger
 // Images near either edge of the strip stretch outward and blur, as if pulled
 // past it, on a side with more images to scroll to. The edge zone's full width is
-// --edge in styles.css (.launch-tiles-wrap).
+// --edge in styles.css (.launch-tiles-wrap): none on phones, where the images run
+// off the sides of the screen, sharp, over a small scroll bar (.launch-scroll).
 const EDGE_PULL = {
   stretch: 0.45, // extra width of an image all the way into the edge, as a share
   blur: 10, // px of blur at the same point
@@ -111,6 +112,13 @@ function useStrip(open: boolean) {
     if (!el || !end) return;
     const edge = parseFloat(getComputedStyle(el).scrollPaddingRight) || 0;
     const view = el.clientWidth;
+    // The scroll bar: how much of the strip shows at once, and how far along it
+    // is (Safari lets a strip be pulled past its ends).
+    const wrap = el.parentElement;
+    const past = el.scrollWidth - view;
+    wrap?.style.setProperty("--shown", (view / el.scrollWidth).toFixed(4));
+    wrap?.style.setProperty("--along", (past > 0 ? Math.min(1, Math.max(0, el.scrollLeft / past)) : 0).toFixed(4));
+    wrap?.toggleAttribute("data-scrolls", past > 1);
     // Not scrollWidth, which grows while the last image is stretched.
     const rest = end.offsetLeft + end.offsetWidth - view - el.scrollLeft;
     const zoneLeft = Math.min(edge, Math.max(0, el.scrollLeft));
@@ -512,6 +520,9 @@ function Row({
             </div>
             <span className="launch-edge" data-side="left" aria-hidden="true" />
             <span className="launch-edge" data-side="right" aria-hidden="true" />
+            <span className="launch-scroll" aria-hidden="true">
+              <span />
+            </span>
             {zoomed && <Zoom key={zoomKey(zoomed)} item={zoomed} onClose={() => setZoomed(null)} />}
           </div>
           <div className="launch-about">
