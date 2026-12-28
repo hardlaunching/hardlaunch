@@ -475,7 +475,9 @@ export function BalloonField({ logoRef }: Props) {
     // The parallax, drawn as soon as the page scrolls.
     const shift = () => {
       if (reduced) return;
-      world.shiftY = Math.min(Math.max(window.scrollY, 0), hero.offsetHeight) * SCROLL_LAG;
+      const y = Math.min(Math.max(window.scrollY, 0), hero.offsetHeight) * SCROLL_LAG;
+      if (y === world.shiftY) return; // scrolled past them: nothing to draw
+      world.shiftY = y;
       // Drawn now rather than on the simulation's next frame, so the balloons
       // keep step with the clouds through a page change's scripted glide.
       world.render();

@@ -4,7 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperti
 import { TAGLINE_WORDS, type TaglineAsset } from "../data/tagline";
 import { useIntroRevealed } from "../lib/intro";
 import { shineText } from "../lib/shine";
-import { onSkipTagline } from "../lib/taglineSkip";
+import { onSkipTagline, skipTagline } from "../lib/taglineSkip";
 import { CoverFrame } from "./CoverFrame";
 
 // The line under the logo. The earlier version, with hover previews on
@@ -77,7 +77,7 @@ const GRID: Grid = { gap: [6.4, 5.4], reach: [58, 36], clear: [26, 7.5], size: 4
 // How many are together in each place: mostly one, and a few small groups.
 const GROUPS = [3, 1, 2, 1, 3, 1, 2, 1, 2, 1];
 const LOWEST = 25; // how far down its shapes can be: the hero, which cuts them off, ends just above the stage's end
-const POPS = { desktop: 1100, phone: 450 }; // ms: over how long they pop in, one here, one there
+const POPS = { desktop: 1100, phone: 550 }; // ms: over how long they pop in, one here, one there
 
 type Cell = { x: number; y: number; size: number; fade: number; only: "desktop" | "phone" };
 
@@ -209,30 +209,33 @@ function popped(cells: Cell[], seed: number): (Cell & { delay: number })[] {
 // (lib/taglineSkip.ts), which doesn't count: it's set back to play once it's
 // below the screen again (rearm).
 // On phones and touch screens it's simpler (STEADY): the page keeps its length
-// and isn't moved while it plays, as that fights a finger's scroll. `t` just
-// follows the scroll over the whole pinned stretch until the last line is in;
-// then it's played, and stays so. The stretch goes once it's off the screen, with
-// the page at rest and no finger on it.
+// and isn't moved while it plays, as that fights a finger's scroll. `t` follows
+// the scroll, no faster than it can be read. Until the last line and its shapes
+// are in, the page simply ends with the tagline (hold): what's below it is set
+// aside, so the hardest flick stops there by itself, with nothing listening in on
+// the touches and nothing moving the page. Then the rest is put back under it, off
+// the screen, and once the page is at rest with no finger on it the pinned stretch
+// is taken out, which doesn't show.
 const STEADY = "(max-width: 899px), (hover: none)";
 const STILL = 160; // ms without scrolling that count as stopped
-const STEADY_STILL = 300; // the same for STEADY, to be sure a flick has run out
+const STEADY_STILL = 200; // the same for STEADY, to be sure a flick has run out
 const FIRST_AT = 0.85;
 const WORDS_END = 0.62;
 const TURN = WORDS_END / TAGLINE_WORDS.length;
 const ENTER = 0.06; // when in its turn a word and its images come in,
 const LEAVE = 0.96; // and when the images go
 const LAST_AT = WORDS_END + ENTER * TURN; // when the last line comes in
-// Where that is in STEADY's pinned stretch. What's left holds it for a moment
-// before the page moves on: --tagline-scroll for phones in styles.css goes with it.
-const STEADY_LAST = 0.78;
+// Where that is in STEADY, out of the pinned scroll there is before the held page
+// ends. Short of all of it, as the browser's bars change how much that is.
+const STEADY_LAST = 0.85;
 // However fast the scroll, it plays no faster than this, in ms: a word's turn,
 // and the last line before the page moves on. The page stays pinned until it's
 // done: when the scroll gets ahead of it, the page gets longer, and shrinks back
 // bit by bit while the last line is up. All in small steps, never a jump back,
 // since the scrollbar shows them.
 const WORD_TIME = 450;
-const STEADY_WORD_TIME = 220; // the same for STEADY, where the page doesn't wait for it
 const LAST_TIME = 1000;
+const STEADY_SHINE = 1600; // ms: the light over the last line, quicker for STEADY, to be seen before it's scrolled off
 // Pinned scroll past what it's played over, so a quick one can't run out of it,
 // in screens. Part of --tagline-scroll in styles.css.
 const TAIL = 1.5;
@@ -363,7 +366,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
     });
     show(last.current, done);
     light(last.current, done);
-    if (turning) endShine.current = shineText(pieces, colors);
+    if (turning) endShine.current = shineText(pieces, colors, matchMedia(STEADY).matches ? STEADY_SHINE : undefined);
     for (const { key, from, to } of placed) show(images.current.get(key), t >= from && t < to);
     show(shapes.current, done);
   };
@@ -397,6 +400,10 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
     const caught = reduced ? 0 : Math.round(CATCH * window.innerHeight);
     el.style.setProperty("--catch", `${caught}px`);
     el.toggleAttribute("data-catch", stretched && !reduced);
+
+    // STEADY: ends the page with the tagline, or puts the rest back (html[data-tagline-hold]
+    // in styles.css).
+    const hold = (on: boolean) => document.documentElement.toggleAttribute("data-tagline-hold", on && steady && !reduced);
 
     // Where the block is. The track's top goes on up past the pin's spot
     // (`stuck`) while it's pinned: `scrolled` is by how much, out of `pinned`.
@@ -459,6 +466,18 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
     // the scrolling has stopped, when nothing above the directory shows.
     const remove = () => {
       stretched = false;
+      if (steady) {
+        // All of it that's below, and above too but for what keeps the cards off
+        // the top of the screen: the tagline stays exactly where it is. From where
+        // it's drawn, as `stuck` is a bit off when the browser's bars are away.
+        const { top } = box.getBoundingClientRect();
+        const above = top - el.getBoundingClientRect().top;
+        const keep = Math.min(above, Math.max(0, Math.ceil(top)));
+        const y = window.scrollY - (above - keep);
+        stretch(keep);
+        moveTo(y);
+        return;
+      }
       const before = hero.getBoundingClientRect().bottom;
       stretch(0);
       el.removeAttribute("data-release");
@@ -487,6 +506,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
       last = doneAt = speed = quickest = extra = 0;
       seen = null;
       draw(false, 0);
+      hold(true);
       listen();
     };
     // Below the screen; or at the top of the page, where on a tall window some
@@ -515,8 +535,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
       if (!stretched) return;
       timer = window.setTimeout(() => {
         if (touching) return; // again once it lifts (onTouch)
-        const { vh, top, bottom } = measure();
-        if (bottom < 0 || (steady && top > vh)) remove();
+        if (steady || measure().bottom < 0) remove();
       }, steady ? STEADY_STILL : STILL);
     };
     const waitToRemove = () => {
@@ -533,6 +552,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
     };
     const finish = (speed: number) => {
       played.current = true;
+      hold(false);
       if (!skipped.current) playedOnce = true;
       stop();
       draw(true, 1);
@@ -552,19 +572,32 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
       if (played.current) return;
       const { vh, top, bottom, height, scrolled, pinned } = measure();
       if (steady) {
-        const target = Math.min(1, Math.max(0, (scrolled / pinned / STEADY_LAST) * LAST_AT));
-        const most = at.current + ((last ? Math.min(now - last, 50) : 16) / STEADY_WORD_TIME) * TURN;
-        // Up at once; down no faster than it can be read, unless it's gone by.
-        at.current = reduced || bottom < 0 ? target : Math.min(target, most);
-        draw(top + height / 2 < FIRST_AT * vh, at.current);
-        if (at.current >= LAST_AT) {
-          played.current = playedOnce = true;
-          stop();
-          waitToRemove();
+        const elapsed = last ? Math.min(now - last, 50) : 16;
+        last = 0;
+        if (doneAt) {
+          // The last line is up: a moment for its shapes to pop in. Never put back
+          // under a finger, or the page would jump by what it has dragged meanwhile.
+          if (bottom < 0 || (now - doneAt >= LAST_TIME && !touching)) {
+            hold(false);
+            played.current = playedOnce = true;
+            stop();
+            waitToRemove();
+          } else request();
           return;
         }
-        last = at.current < target ? now : 0;
-        if (last) request();
+        // What can be scrolled before the page ends, if that's sooner than the pinning does.
+        const end = document.documentElement.scrollHeight - vh - window.scrollY;
+        const length = Math.min(pinned, scrolled + end) * STEADY_LAST;
+        const target = Math.min(1, Math.max(0, (scrolled / length) * LAST_AT));
+        const most = at.current + (elapsed / WORD_TIME) * TURN;
+        // Back at once; on no faster than it can be read, unless it's gone by.
+        at.current = reduced || bottom < 0 ? target : Math.min(target, most);
+        draw(top + height / 2 < FIRST_AT * vh, at.current);
+        if (at.current >= LAST_AT) doneAt = now;
+        if (doneAt || at.current < target) {
+          last = now;
+          request();
+        }
         return;
       }
       // Past it all in one go (the End key, the scrollbar): nothing to hold.
@@ -676,6 +709,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
         }
         played.current = true;
         stop();
+        hold(false); // the link is to something below
         drawEnd();
         remove();
         waitToRemove();
@@ -696,10 +730,18 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
       draw(true, 1);
       waitToRemove();
     } else {
+      hold(true);
       listen();
     }
+    // Something below it reached another way (a keyboard, a screen reader).
+    const onFocus = (e: FocusEvent) => {
+      if (document.documentElement.hasAttribute("data-tagline-hold") && (e.target as Element).closest(".launches, .site-footer")) skipTagline();
+    };
+    document.addEventListener("focusin", onFocus);
     return () => {
       release();
+      hold(false);
+      document.removeEventListener("focusin", onFocus);
       stop();
       window.clearTimeout(timer);
       window.removeEventListener("touchstart", onTouch);

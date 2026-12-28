@@ -4,6 +4,12 @@
 // each control's default, so the build leaves DialKit out entirely.
 import { useDialKit as useLiveDialKit } from "dialkit";
 
+// Off: a second after it loads, the panel takes a picture of the whole page for
+// its own use, which freezes the page for seconds in the middle of the intro.
+// Set to true to tune with it, in development.
+const ENABLED: boolean = false;
+export const DIALS = ENABLED && process.env.NODE_ENV !== "production";
+
 type Config = Record<string, unknown>;
 
 // What useDialKit would return untouched: slider tuples give their first
@@ -29,4 +35,4 @@ function defaults(config: Config): Config {
 
 const useDefaults = ((_name: string, config: Config) => defaults(config)) as unknown as typeof useLiveDialKit;
 
-export const useDialKit: typeof useLiveDialKit = process.env.NODE_ENV !== "production" ? useLiveDialKit : useDefaults;
+export const useDialKit: typeof useLiveDialKit = DIALS ? useLiveDialKit : useDefaults;

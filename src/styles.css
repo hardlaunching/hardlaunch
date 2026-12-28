@@ -556,6 +556,11 @@ html.custom-cursor * {
   position: absolute;
   z-index: -3;
   inset: 0;
+  --sky-stretch: 0px;
+}
+
+.hero-bg,
+.hero-bg::after {
   /* The brand blue at the top, easing to a lighter blue where the clouds are
      thick. It follows the clouds' height: --sky-drawn is where Sky.tsx has them
      right now, --sky-lift where they'll be before it's running. The stops in
@@ -565,7 +570,6 @@ html.custom-cursor * {
   --down: max(0rem, -1 * var(--lift)); /* sunk below the 404 page: the fade stretches after them */
   --from: max(0rem, 8rem - var(--up));
   --span: calc(var(--clouds-top) + 25rem - var(--up) - var(--from) + var(--down) + var(--sky-stretch));
-  --sky-stretch: 0px;
   background: linear-gradient(
       to bottom in oklab,
       var(--blue) var(--from),
@@ -575,26 +579,30 @@ html.custom-cursor * {
       var(--sky-light) calc(var(--from) + var(--span))
     )
     var(--blue);
-  /* As long as the clouds take to rise in the intro (`white` in lib/intro.ts). */
-  transition: --sky-stretch 1500ms cubic-bezier(0, 0.55, 0.45, 1) 1600ms;
 }
 
-/* Before the intro brings the clouds in, the fade runs the height of the screen. */
-@property --sky-stretch {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
+/* Before the intro brings the clouds in, the fade runs a screen's height
+   further. That's this second sky over the first, which clears as they rise
+   (`white` in lib/intro.ts). Only its opacity changes, so a page still busy
+   loading can't hold it up and have the lighter blue jump in late. */
+.hero-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  --sky-stretch: 100vh;
+  opacity: 0;
+  transition: opacity 1900ms cubic-bezier(0.3, 0, 0.3, 1) 1500ms;
 }
 
 @media (max-width: 899px) {
-  .hero-bg {
-    transition-duration: 1300ms;
-    transition-delay: 1150ms;
+  .hero-bg::after {
+    transition-duration: 1700ms;
+    transition-delay: 1050ms;
   }
 }
 
-html[data-intro="pending"] .hero-bg {
-  --sky-stretch: 100vh;
+html[data-intro="pending"] .hero-bg::after {
+  opacity: 1;
   transition: none;
 }
 
@@ -769,6 +777,17 @@ html[data-riso] .hero-clouds {
 
 html[data-riso] .riso-grain {
   display: block;
+}
+
+/* It's only there once the page is running, so it eases in over the first blue. */
+html[data-intro] .riso-grain {
+  animation: grain-in 900ms ease-out backwards;
+}
+
+@keyframes grain-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* The logo and icons sit above that layer, so the same specks are cut out of
@@ -2432,12 +2451,35 @@ html[data-riso="assets"] .site-logo img {
 
 /* Phones and touch screens. A finger's scroll carries on by itself, and the
    browser draws the page a little after it moves, so here the pinned stretch
-   keeps one length (`steady` in Tagline.tsx) and the pin isn't eased by the
-   scroll: that trails it and shakes. (The last line's shapes still drift with it,
-   tagline-drift above: so little that trailing doesn't show.) */
+   keeps one length (`steady` in Tagline.tsx) and nothing in it is moved by the
+   scroll, neither the pin nor the last line's shapes: that trails it, shakes, and
+   is work on every frame of it. */
 @media (max-width: 899px), (hover: none) {
   .hero:has(> .hero-grid[data-layout="media"]) {
-    --tagline-scroll: 160svh; /* the last third of a screen is after the last line (STEADY_LAST) */
+    --tagline-scroll: 220svh;
+  }
+
+  /* Until the tagline has played, the page ends with it (hold in Tagline.tsx).
+     What's below is set aside rather than hidden, off the bottom of the screen
+     where fixed things add nothing to the page's length: it keeps its layout, and
+     still counts as further down for everything that asks where it is. */
+  html[data-tagline-hold] :is(.launches, .site-footer) {
+    position: fixed;
+    top: 300vh;
+    left: 0;
+    right: 0;
+  }
+
+  /* On layers of their own, drawn before they're called for, so a pop only
+     fades and scales what's there already. */
+  .tagline-below-pin,
+  .tagline-asset,
+  .tagline-logo {
+    will-change: transform, opacity;
+  }
+
+  .tagline-shapes[data-shown] :is(.tagline-logo, .tagline-logo img) {
+    animation: none;
   }
 
   .tagline-below:is([data-catch], [data-release]) .tagline-below-pin {
@@ -2452,6 +2494,20 @@ html[data-riso="assets"] .site-logo img {
   .hero {
     --sky-end: max(110rem, 110lvh);
     background: #fff;
+  }
+
+  /* And right over the blue, from where the clouds are solid even at their lowest
+     (sunk by BACKGROUND_LAG of twice their depth), a sheet of white with a layer
+     of its own. The browser fills in a plain color without having to draw it, so
+     it's there however fast the scroll; the other whites have to be drawn, and the
+     page's turns from blue only once a script hears of the scroll. */
+  .hero::after {
+    content: "";
+    position: absolute;
+    z-index: -3;
+    inset: calc(var(--clouds-solid) * 1.8) 0 0;
+    background: #fff;
+    will-change: transform;
   }
 
   .hero .hero-bg {
@@ -3742,7 +3798,7 @@ html.intro-lock body {
     display: block;
     width: 10rem;
     height: 0.4rem;
-    margin: 0 auto 2rem;
+    margin: 0 0 2rem 7.4rem; /* under the first image and the text */
     border-radius: 1rem;
     background: color-mix(in srgb, var(--blue) 18%, #fff);
     overflow: hidden;

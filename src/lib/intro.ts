@@ -48,7 +48,7 @@ export const INTRO = {
 
 // Phones get a much shorter version, with the cards up soon after the logo: people
 // there go straight to scrolling. The lift still waits until the last balloon has
-// popped in and been seen for a moment. The timing of --sky-stretch in styles.css goes with it.
+// popped in and been seen for a moment. The timing of .hero-bg::after in styles.css goes with it.
 const PHONE = typeof window !== "undefined" && matchMedia("(max-width: 899px)").matches;
 if (PHONE) {
   Object.assign(INTRO, {

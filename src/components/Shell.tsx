@@ -13,6 +13,7 @@ import { Sky, syncSky } from "./Sky";
 import { Socials } from "./Socials";
 import { SoundToggle } from "./SoundToggle";
 import { TopBlur } from "./TopBlur";
+import { DIALS } from "../lib/dials";
 import { isIntroPending, playIntro } from "../lib/intro";
 import { RISO_PANEL, initRiso } from "../lib/riso";
 import { arrived, bindRouter, parseRoute, useHeading, useMissing, type Route } from "../lib/route";
@@ -30,9 +31,9 @@ function menuSection(heading: string | null, homeSection: Section | undefined, r
   return route.page === "about" ? "about" : route.page === "missing" ? undefined : "blog";
 }
 
-// Live tuning controls, in development only (see DevDials.tsx).
+// Live tuning controls, switched on in lib/dials.ts (see DevDials.tsx).
 const DevDials =
-  process.env.NODE_ENV !== "production" ? dynamic(() => import("./DevDials"), { ssr: false }) : null;
+  DIALS ? dynamic(() => import("./DevDials"), { ssr: false }) : null;
 
 // The holiday page (app/holidays) stands on its own, without the site around it.
 export function Shell({ children }: { children: ReactNode }) {

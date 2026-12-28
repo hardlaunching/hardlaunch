@@ -31,7 +31,7 @@ export function shineLogo(delay = 0): Animation[] {
 // it short. The pieces should already be set to the color they end up.
 const TEXT_DURATION = 2800;
 
-export function shineText(pieces: HTMLElement[], colors: string[]): () => void {
+export function shineText(pieces: HTMLElement[], colors: string[], duration = TEXT_DURATION): () => void {
   if (!pieces.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
   pieces.forEach((piece) => piece.setAttribute("data-shine", ""));
   // offsetLeft and so on, so a piece still sliding into place counts as there.
@@ -50,7 +50,7 @@ export function shineText(pieces: HTMLElement[], colors: string[]): () => void {
     piece.style.backgroundSize = `${width * 3}px ${height}px`;
     return piece.animate(
       { backgroundPosition: [`${x - width * 2}px ${y}px`, `${x}px ${y}px`] },
-      { duration: TEXT_DURATION, easing: EASING, fill: "both" },
+      { duration, easing: EASING, fill: "both" },
     );
   });
 
