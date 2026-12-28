@@ -2293,9 +2293,8 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   transition: none;
 }
 
-/* The pattern behind the images: one word's logo here and there on a grid, or
-   the last line's two. Placed like the images, each coming in after its --delay and
-   fainter near it (--fade). */
+/* The shapes around the last line, here and there on a grid. Placed like the
+   images, each coming in after its --delay and fainter near the text (--fade). */
 .tagline-logo {
   --u: var(--tagline-unit);
   position: absolute;
@@ -2325,7 +2324,7 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   }
 }
 
-.tagline-pattern[data-shown] .tagline-logo {
+.tagline-shapes[data-shown] .tagline-logo {
   opacity: var(--fade);
   scale: 1;
   transition:
@@ -2335,7 +2334,7 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 }
 
 /* Any fainter and the dots blur into a tint. */
-.tagline-pattern[data-shown] .tagline-logo[data-halftone] {
+.tagline-shapes[data-shown] .tagline-logo[data-halftone] {
   opacity: max(var(--fade), 0.75);
 }
 
@@ -2346,14 +2345,14 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
    image's transform is what scales it down to size (see .site-logo img). */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .tagline-pattern:last-child[data-shown] :is(.tagline-logo, .tagline-logo img) {
+    .tagline-shapes[data-shown] :is(.tagline-logo, .tagline-logo img) {
       --middle: calc((100svh + var(--tagline-stage-height)) / 2);
       animation: tagline-drift-in linear both;
       animation-timeline: --tagline;
       animation-range: entry calc(var(--middle) - 100svh) entry var(--middle);
     }
 
-    .tagline-pattern:last-child[data-shown] .tagline-logo img {
+    .tagline-shapes[data-shown] .tagline-logo img {
       animation-name: tagline-drift-out;
       animation-range: exit calc(100% - var(--middle)) exit calc(100% - var(--middle) + 100svh);
     }
@@ -3541,6 +3540,11 @@ html.intro-lock body {
     height: 4.4rem;
     padding: 0;
     justify-content: center;
+  }
+
+  /* Launches in the middle, with the blog on its left. */
+  .nav-item[href="/blog"] {
+    order: -1;
   }
 
   .nav-pill,

@@ -14,9 +14,13 @@ export const POSTS_QUERY = defineQuery(`
   }
 `);
 
-// The post at the top of the blog, if one is picked in the Studio.
-export const SPOTLIGHT_QUERY = defineQuery(`
-  *[_id == "blogPage"][0].spotlight._ref
+// The post at the top of the blog, if one is picked in the Studio, and the line
+// there while there are no posts.
+export const BLOG_PAGE_QUERY = defineQuery(`
+  *[_id == "blogPage"][0]{
+    "spotlight": spotlight._ref,
+    emptyLine
+  }
 `);
 
 export const POST_SLUGS_QUERY = defineQuery(`
@@ -99,14 +103,22 @@ export const SHOWCASE_QUERY = defineQuery(`{
   }
 }`);
 
-// The images around the landing page's tagline, in the Studio's order.
+const TAGLINE_FIELDS = `
+  _key,
+  kind,
+  caption,
+  image
+`;
+
+// The images around the landing page's tagline: a list for each word, in the
+// Studio's order.
 export const TAGLINE_ASSETS_QUERY = defineQuery(`
-  *[_id == "landingPage"][0].taglineAssets[defined(image.asset) && defined(word) && defined(kind)] {
-    _key,
-    word,
-    kind,
-    caption,
-    image
+  *[_id == "landingPage"][0].tagline{
+    videos[]{${TAGLINE_FIELDS}},
+    design[]{${TAGLINE_FIELDS}},
+    sites[]{${TAGLINE_FIELDS}},
+    events[]{${TAGLINE_FIELDS}},
+    marketing[]{${TAGLINE_FIELDS}}
   }
 `);
 

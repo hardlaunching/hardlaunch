@@ -1347,21 +1347,22 @@ html:is([data-route="entering"], [data-route="entered"]) main .page-body.about {
     grid-column: 1 / -1;
   }
 
-  /* Two polaroids above the text and two below it, rather than beside it. */
+  /* The text first, then the polaroids, two by two. Stickers run off
+     the screen down both sides. */
   .page-body.about {
     min-height: 0;
-    padding: 2.5rem 0 62rem;
+    padding: 1.5rem 0 40.5rem;
   }
 
   .about-unicorn {
-    width: 17rem;
+    width: 10rem;
   }
 
   .about-text {
-    width: 35rem;
-    margin-top: 43rem;
-    font-size: 1.7rem;
-    line-height: 3.1rem;
+    width: 30rem;
+    margin-top: 2.4rem;
+    font-size: 1.6rem;
+    line-height: 2.5rem;
     text-align: left;
   }
 

@@ -1,4 +1,4 @@
-import { PLACEHOLDER_TAGLINE_ASSETS, type TaglineAsset, type TaglineFrame } from "../data/tagline";
+import { TAGLINE_WORDS, type TaglineAsset, type TaglineFrame } from "../data/tagline";
 import type { TAGLINE_ASSETS_QUERY_RESULT } from "../../sanity.types";
 import type { SanityImageSource } from "@sanity/image-url";
 import { urlFor } from "./image";
@@ -23,12 +23,13 @@ export function framedUrl(image: SanityImageSource, frame: TaglineFrame, width: 
   return aspect ? url.height(Math.round(width / aspect)).fit("crop").url() : url.url();
 }
 
-// The Studio's images, ready for the page; the placeholders while it has none.
+// The Studio's images, ready for the page. A word can have none.
 export function toTaglineAssets(result: TAGLINE_ASSETS_QUERY_RESULT): TaglineAsset[] {
-  const assets = (result ?? []).flatMap(({ _key, word, kind, caption, image }) => {
-    if (!word || !kind || !image?.asset) return [];
-    const src = framedUrl(image, kind, WIDTH);
-    return [{ id: _key, word, frame: kind, src, caption: caption ?? "" }];
-  });
-  return assets.length > 0 ? assets : PLACEHOLDER_TAGLINE_ASSETS;
+  return TAGLINE_WORDS.flatMap((word) =>
+    (result?.[word] ?? []).flatMap(({ _key, kind, caption, image }) =>
+      kind && image?.asset
+        ? [{ id: `${word}-${_key}`, word, frame: kind, src: framedUrl(image, kind, WIDTH), caption: caption ?? "" }]
+        : [],
+    ),
+  );
 }

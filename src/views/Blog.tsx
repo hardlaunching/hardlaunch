@@ -290,7 +290,8 @@ function useStickyFilters(bar: RefObject<HTMLDivElement | null>, filter: Filter)
 // the filters along its bottom; then every post, newest first, three to a row
 // on the launches directory's width. Posts come from Sanity, fetched by the
 // server component in app/blog/page.tsx.
-export function BlogIndex({ posts, spotlight }: { posts: IndexPost[]; spotlight?: IndexPost }) {
+// `emptyLine` is all there is while there are no posts.
+export function BlogIndex({ posts, spotlight, emptyLine }: { posts: IndexPost[]; spotlight?: IndexPost; emptyLine?: string }) {
   const [filter, setFilter] = useState<Filter>("All");
   const list = filter === "All" ? posts : posts.filter((post) => post.category === filter);
   const { bar, choose } = usePillMoves(filter, setFilter);
@@ -341,7 +342,7 @@ export function BlogIndex({ posts, spotlight }: { posts: IndexPost[]; spotlight?
         <PageHeader />
         <section className="page-body blog">
           <div className="blog-landing" data-empty>
-            <p className="blog-empty">This blank page won’t stay empty for long</p>
+            <p className="blog-empty">{emptyLine}</p>
           </div>
         </section>
       </>

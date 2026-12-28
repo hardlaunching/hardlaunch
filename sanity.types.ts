@@ -80,13 +80,12 @@ export type Teammate = {
 export type TaglineAsset = {
   _type: "taglineAsset";
   image?: {
-    asset?: SanityImageAssetReference;
+    asset: SanityImageAssetReference;
     media?: unknown;
     hotspot?: SanityImageHotspot;
     crop?: SanityImageCrop;
     _type: "image";
   };
-  word?: "videos" | "design" | "sites" | "events" | "marketing";
   kind?: "video" | "zine" | "site" | "merch" | "polaroid" | "image";
   caption?: string;
 };
@@ -248,11 +247,33 @@ export type LandingPage = {
       _key: string;
     } & ShowcasePiece
   >;
-  taglineAssets?: Array<
-    {
-      _key: string;
-    } & TaglineAsset
-  >;
+  tagline?: {
+    videos?: Array<
+      {
+        _key: string;
+      } & TaglineAsset
+    >;
+    design?: Array<
+      {
+        _key: string;
+      } & TaglineAsset
+    >;
+    sites?: Array<
+      {
+        _key: string;
+      } & TaglineAsset
+    >;
+    events?: Array<
+      {
+        _key: string;
+      } & TaglineAsset
+    >;
+    marketing?: Array<
+      {
+        _key: string;
+      } & TaglineAsset
+    >;
+  };
 };
 
 export type PostReference = {
@@ -269,6 +290,7 @@ export type BlogPage = {
   _updatedAt: string;
   _rev: string;
   spotlight?: PostReference;
+  emptyLine?: string;
 };
 
 export type Post = {
@@ -520,9 +542,18 @@ export type POSTS_QUERY_RESULT = Array<{
 }>;
 
 // Source: ../hard-launch/src/sanity/queries.ts
-// Variable: SPOTLIGHT_QUERY
-// Query: *[_id == "blogPage"][0].spotlight._ref
-export type SPOTLIGHT_QUERY_RESULT = string | null;
+// Variable: BLOG_PAGE_QUERY
+// Query: *[_id == "blogPage"][0]{    "spotlight": spotlight._ref,    emptyLine  }
+export type BLOG_PAGE_QUERY_RESULT =
+  | {
+      spotlight: null;
+      emptyLine: null;
+    }
+  | {
+      spotlight: string | null;
+      emptyLine: string | null;
+    }
+  | null;
 
 // Source: ../hard-launch/src/sanity/queries.ts
 // Variable: POST_SLUGS_QUERY
@@ -1035,20 +1066,69 @@ export type SHOWCASE_QUERY_RESULT = {
 
 // Source: ../hard-launch/src/sanity/queries.ts
 // Variable: TAGLINE_ASSETS_QUERY
-// Query: *[_id == "landingPage"][0].taglineAssets[defined(image.asset) && defined(word) && defined(kind)] {    _key,    word,    kind,    caption,    image  }
-export type TAGLINE_ASSETS_QUERY_RESULT = Array<{
-  _key: string;
-  word: "design" | "events" | "marketing" | "sites" | "videos" | null;
-  kind: "image" | "merch" | "polaroid" | "site" | "video" | "zine" | null;
-  caption: string | null;
-  image: {
-    asset?: SanityImageAssetReference;
-    media?: unknown;
-    hotspot?: SanityImageHotspot;
-    crop?: SanityImageCrop;
-    _type: "image";
-  } | null;
-}> | null;
+// Query: *[_id == "landingPage"][0].tagline{    videos[]{  _key,  kind,  caption,  image},    design[]{  _key,  kind,  caption,  image},    sites[]{  _key,  kind,  caption,  image},    events[]{  _key,  kind,  caption,  image},    marketing[]{  _key,  kind,  caption,  image}  }
+export type TAGLINE_ASSETS_QUERY_RESULT = null | {
+  videos: Array<{
+    _key: string;
+    kind: "image" | "merch" | "polaroid" | "site" | "video" | "zine" | null;
+    caption: string | null;
+    image: {
+      asset: SanityImageAssetReference;
+      media?: unknown;
+      hotspot?: SanityImageHotspot;
+      crop?: SanityImageCrop;
+      _type: "image";
+    } | null;
+  }> | null;
+  design: Array<{
+    _key: string;
+    kind: "image" | "merch" | "polaroid" | "site" | "video" | "zine" | null;
+    caption: string | null;
+    image: {
+      asset: SanityImageAssetReference;
+      media?: unknown;
+      hotspot?: SanityImageHotspot;
+      crop?: SanityImageCrop;
+      _type: "image";
+    } | null;
+  }> | null;
+  sites: Array<{
+    _key: string;
+    kind: "image" | "merch" | "polaroid" | "site" | "video" | "zine" | null;
+    caption: string | null;
+    image: {
+      asset: SanityImageAssetReference;
+      media?: unknown;
+      hotspot?: SanityImageHotspot;
+      crop?: SanityImageCrop;
+      _type: "image";
+    } | null;
+  }> | null;
+  events: Array<{
+    _key: string;
+    kind: "image" | "merch" | "polaroid" | "site" | "video" | "zine" | null;
+    caption: string | null;
+    image: {
+      asset: SanityImageAssetReference;
+      media?: unknown;
+      hotspot?: SanityImageHotspot;
+      crop?: SanityImageCrop;
+      _type: "image";
+    } | null;
+  }> | null;
+  marketing: Array<{
+    _key: string;
+    kind: "image" | "merch" | "polaroid" | "site" | "video" | "zine" | null;
+    caption: string | null;
+    image: {
+      asset: SanityImageAssetReference;
+      media?: unknown;
+      hotspot?: SanityImageHotspot;
+      crop?: SanityImageCrop;
+      _type: "image";
+    } | null;
+  }> | null;
+};
 
 // Source: ../hard-launch/src/sanity/queries.ts
 // Variable: LAUNCHES_QUERY
@@ -1145,11 +1225,11 @@ export type TEAM_QUERY_RESULT = Array<{
 declare global {
   interface SanityQueries {
     '\n  *[_type == "post" && defined(slug.current)] | order(publishedAt desc) {\n    _id,\n    title,\n    "slug": slug.current,\n    dek,\n    cover,\n    category,\n    publishedAt,\n    author,\n    readingMinutes\n  }\n': POSTS_QUERY_RESULT;
-    '\n  *[_id == "blogPage"][0].spotlight._ref\n': SPOTLIGHT_QUERY_RESULT;
+    '\n  *[_id == "blogPage"][0]{\n    "spotlight": spotlight._ref,\n    emptyLine\n  }\n': BLOG_PAGE_QUERY_RESULT;
     '\n  *[_type == "post" && defined(slug.current)].slug.current\n': POST_SLUGS_QUERY_RESULT;
     '\n  *[_type == "post" && slug.current == $slug][0] {\n    _id,\n    title,\n    "slug": slug.current,\n    dek,\n    cover,\n    category,\n    publishedAt,\n    author,\n    readingMinutes,\n    body,\n    "next": *[_type == "post" && defined(slug.current) && slug.current != $slug]\n      | order(publishedAt desc)[0] {\n        title,\n        "slug": slug.current\n      }\n  }\n': POST_QUERY_RESULT;
     '{\n  "chosen": *[_id == "landingPage"][0]{\n    "site": site[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "video": video[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "zine": zine[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "polaroid": polaroid[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "video2": video2[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n}\n  },\n  "featured": *[_type == "project" && featured == true && defined(slug.current)] | order(launchDate desc, name asc) {\n    \n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n,\n    "media": media[defined(kind)]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n  }\n}': SHOWCASE_QUERY_RESULT;
-    '\n  *[_id == "landingPage"][0].taglineAssets[defined(image.asset) && defined(word) && defined(kind)] {\n    _key,\n    word,\n    kind,\n    caption,\n    image\n  }\n': TAGLINE_ASSETS_QUERY_RESULT;
+    '\n  *[_id == "landingPage"][0].tagline{\n    videos[]{\n  _key,\n  kind,\n  caption,\n  image\n},\n    design[]{\n  _key,\n  kind,\n  caption,\n  image\n},\n    sites[]{\n  _key,\n  kind,\n  caption,\n  image\n},\n    events[]{\n  _key,\n  kind,\n  caption,\n  image\n},\n    marketing[]{\n  _key,\n  kind,\n  caption,\n  image\n}\n  }\n': TAGLINE_ASSETS_QUERY_RESULT;
     '\n  *[_type == "project" && defined(slug.current) && defined(launchDate) && defined(logo.asset)]\n    | order(launchDate desc, name asc) {\n    "id": slug.current,\n    name,\n    launchDate,\n    color,\n    logoWidth,\n    "logoUrl": logo.asset->url,\n    "logoRatio": logo.asset->metadata.dimensions.aspectRatio,\n    industry,\n    founder,\n    blurb,\n    backers,\n    launchUrl,\n    website,\n    media[]{\n      _type,\n      caption,\n      image,\n      pages,\n      \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n    }\n  }\n': LAUNCHES_QUERY_RESULT;
     '\n  *[_id == "aboutPage"][0].manifesto\n': MANIFESTO_QUERY_RESULT;
     '\n  *[_id == "aboutPage"][0].team[defined(name) && hidden != true] {\n    _key,\n    name,\n    avatar,\n    roles,\n    bio,\n    likes,\n    tint,\n    pastel,\n    photo\n  }\n': TEAM_QUERY_RESULT;

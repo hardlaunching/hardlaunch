@@ -83,6 +83,16 @@ export function useDrag<T extends HTMLElement>({
         minY: c.top + pad.top - homeTop,
         maxY: c.bottom - pad.bottom - r.height - homeTop,
       };
+      // Home is always inside: a card that rests partly off the edge can stay there,
+      // and be put back, but goes no further out.
+      if (hardEdges) {
+        bounds = {
+          minX: Math.min(bounds.minX, 0),
+          maxX: Math.max(bounds.maxX, 0),
+          minY: Math.min(bounds.minY, 0),
+          maxY: Math.max(bounds.maxY, 0),
+        };
+      }
     };
 
     // How far past an edge `v` is (negative below `min`).

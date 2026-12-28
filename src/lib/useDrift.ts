@@ -15,7 +15,7 @@ export function useDrift(stage: RefObject<HTMLElement | null>, edge: number) {
   useEffect(() => {
     const box = stage.current;
     if (!box) return;
-    // Not on phones, where the pieces sit right above and below the text and
+    // Not on phones, where the pieces sit right below the text and
     // would run into it.
     const off = matchMedia("(max-width: 899px), (prefers-reduced-motion: reduce)");
     const pieces = [...box.querySelectorAll<HTMLElement>("[data-drift]")].map((el) => ({

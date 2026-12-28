@@ -60,32 +60,27 @@ const WORD_SLOTS: Slot[][] = [
   ],
 ];
 
-// The pattern behind them: the word's logo (public/assets/tagline) here and
-// there on a fine grid, every other row shifted half a step: loosely
-// scattered on every side of the text, others for each word (scatter, below).
-// It fades out toward the text and toward an oval edge. In the stage's unit, from
-// its middle: `gap` is the step across and down, `reach` the half-width and
-// half-height of that edge, `clear` of the oval kept empty for the text, and
-// `groups`
-// how many logos are together in each place: mostly one, and a few small groups.
+// The shapes around the last line (public/assets/tagline) here and there on a
+// fine grid, every other row shifted half a step: loosely scattered on every
+// side of the text (scatter, below). They fade out toward the text and toward an
+// oval edge. In the stage's unit, from its middle: `gap` is the step across and
+// down, `reach` the half-width and half-height of that edge, `clear` of the oval
+// kept empty for the text. Phones have their own spots (PHONE_SPOTS).
 type Grid = {
   gap: [number, number];
   reach: [number, number];
   clear: [number, number];
   size: number;
-  groups: number[];
 };
-const GRID: Grid = { gap: [6.4, 5.4], reach: [58, 36], clear: [26, 7.5], size: 4.6, groups: [3, 1, 1, 2, 1, 1, 2, 1] };
-const PHONE_GRID: Grid = { gap: [4.8, 4.2], reach: [23, 34], clear: [26, 5.5], size: 3.6, groups: [2, 1, 1, 2, 1, 1] };
-// The last line's, which has the stage to itself: more of them.
-const LAST_GROUPS = [3, 1, 2, 1, 3, 1, 2, 1, 2, 1];
+const GRID: Grid = { gap: [6.4, 5.4], reach: [58, 36], clear: [26, 7.5], size: 4.6 };
+// How many are together in each place: mostly one, and a few small groups.
+const GROUPS = [3, 1, 2, 1, 3, 1, 2, 1, 2, 1];
 const LOWEST = 25; // how far down its shapes can be: the hero, which cuts them off, ends just above the stage's end
-const RIPPLE = 200; // ms: how long the pattern takes to spread from the text to its edges
-const POPS = 1100; // ms: over how long the last line's pop in instead, one here, one there
+const POPS = 1100; // ms: over how long they pop in, one here, one there
 
-type Cell = { x: number; y: number; size: number; fade: number; delay: number; only: "desktop" | "phone" };
+type Cell = { x: number; y: number; size: number; fade: number; only: "desktop" | "phone" };
 
-function cells({ gap, reach, clear, size }: Grid, only: Cell["only"]): Cell[] {
+function cells({ gap, reach, clear, size }: Grid): Cell[] {
   const clamp = (n: number) => Math.min(1, Math.max(0, n));
   const list: Cell[] = [];
   const rows = Math.floor(reach[1] / gap[1]);
@@ -99,13 +94,41 @@ function cells({ gap, reach, clear, size }: Grid, only: Cell["only"]): Cell[] {
       const fromEdge = clamp((1 - out) / 0.25);
       const fade = Math.round(fromText * fromEdge * 100) / 100;
       if (fade < 0.35) continue;
-      list.push({ x, y, size, fade, delay: Math.round(out * RIPPLE), only });
+      list.push({ x, y, size, fade, only: "desktop" });
     }
   }
   return list;
 }
-const DESKTOP_CELLS = cells(GRID, "desktop");
-const PHONE_CELLS = cells(PHONE_GRID, "phone");
+const DESKTOP_CELLS = cells(GRID);
+
+// On phones, placed by hand all over the narrow screen: [x, y, size], in the
+// stage's unit, from its middle. Uneven on purpose: tiny ones crowd big ones,
+// a few are far off on their own, three of them partly off the screen, and there
+// are gaps between. The text is about 32 wide
+// and 5 tall, and the screen 43 wide; the prints are drawn 1.28 times as big
+// (styles.css).
+const PHONE_SPOTS: [number, number, number][] = [
+  // Above the text: a bunch on the right, and a big one on the left.
+  [12, -8.6, 6.4],
+  [18, -7, 2.6],
+  [6.2, -5.8, 2.4],
+  [-14.4, -8.4, 5.6],
+  [-20.8, -21.6, 5.2],
+  [-11.4, -16.4, 2.2],
+  [7.4, -26.2, 4.4],
+  [0.4, -14, 3],
+  [17.4, -16.4, 2.6],
+  // Below it: a pair on the left, a pair on the right, and a few on their own.
+  [-9.6, 8.2, 4.6],
+  [-4.2, 5.8, 2.4],
+  [21.4, 8.6, 2.6],
+  [12, 13.8, 5.6],
+  [7, 10.4, 2.4],
+  [-13, 15.4, 2.6],
+  [-20.4, 22.6, 5.4],
+  [6, 24.8, 3.6],
+];
+const PHONE_CELLS = PHONE_SPOTS.map(([x, y, size]): Cell => ({ x, y, size, fade: 1, only: "phone" }));
 
 // Random, but the same every time for a seed, so the server and the browser
 // draw the same ones (mulberry32).
@@ -119,29 +142,24 @@ function randomFrom(seed: number) {
   };
 }
 
-// The spots a pattern uses, clear of its images: one in each direction from the
-// text, so they're all around it, at any distance, some with one or two more
-// right beside them.
-function scatter(all: Cell[], { gap, reach, groups }: Grid, images: [number, number, number][], seed: number): Cell[] {
+// The spots the shapes use: one in each direction from the text, so they're all
+// around it, at any distance, some with one or two more right beside them.
+function scatter(all: Cell[], { gap, reach }: Grid, seed: number): Cell[] {
   const random = randomFrom(seed);
-  // The images are about 0.7 as tall as they're wide.
-  const free = all.filter(({ x, y, size }) =>
-    images.every(([ix, iy, w]) => Math.abs(x - ix) >= (w + size) / 2 || Math.abs(y - iy) >= (w * 0.7 + size) / 2),
-  );
   const turn = random();
   const picked: Cell[] = [];
   const far = (a: Cell, b: Cell) => Math.hypot(a.x - b.x, a.y - b.y);
   const any = (from: Cell[]) => from[Math.floor(random() * from.length)];
-  groups.forEach((size, i) => {
-    const open = free.filter((cell) => picked.every((other) => far(cell, other) > gap[0] * 1.6));
+  GROUPS.forEach((size, i) => {
+    const open = all.filter((cell) => picked.every((other) => far(cell, other) > gap[0] * 1.6));
     // How far round from this one's direction each spot is, 0 to 0.5 of a turn.
-    const direction = (turn + (i + random() * 0.6) / groups.length) % 1;
+    const direction = (turn + (i + random() * 0.6) / GROUPS.length) % 1;
     const off = ({ x, y }: Cell) => {
       const d = Math.abs(Math.atan2(y / reach[1], x / reach[0]) / (2 * Math.PI) + 0.5 - direction);
       return Math.min(d, 1 - d);
     };
-    // None that way (an image, or the text): anywhere there's room.
-    const near = open.filter((cell) => off(cell) < 0.4 / groups.length);
+    // None that way (the text): anywhere there's room.
+    const near = open.filter((cell) => off(cell) < 0.4 / GROUPS.length);
     if (!open.length) return;
     const group = [any(near.length ? near : open)];
     while (group.length < size) {
@@ -155,15 +173,11 @@ function scatter(all: Cell[], { gap, reach, groups }: Grid, images: [number, num
   });
   return picked;
 }
-const scatterFor = (slots: Slot[], seed: number, groups?: number[]): Cell[] => [
-  ...scatter(DESKTOP_CELLS, groups ? { ...GRID, groups } : GRID, slots.flatMap(({ at }) => (at ? [at] : [])), seed),
-  ...scatter(PHONE_CELLS, groups ? { ...PHONE_GRID, groups } : PHONE_GRID, slots.flatMap(({ phone }): [number, number, number][] => (phone ? [[...phone, 12]] : [])), seed),
-];
 
-// The same spots, popping in one by one in a random order instead of spreading
-// from the text: each at a random moment of its own share of POPS, so some come
-// close together and others after a wait.
-function popped(cells: Cell[], seed: number): Cell[] {
+// The same spots, popping in one by one in a random order: each at a random
+// moment of its own share of POPS, so some come close together and others after
+// a wait.
+function popped(cells: Cell[], seed: number): (Cell & { delay: number })[] {
   const random = randomFrom(seed);
   return (["desktop", "phone"] as const).flatMap((only) => {
     const own = cells.filter((cell) => cell.only === only);
@@ -247,30 +261,26 @@ function place(assets: TaglineAsset[]): Placed[] {
   );
 }
 
-// The patterns, each up for as long as its word's images are, and the last
-// line's, which stays. With more than one logo they take
-// turns. Among them, two in five are the logo's halftone print
-// (public/assets/tagline/halftone, made by scripts/halftone-logos.mjs).
+// The last line's shapes, which come in with it and stay: the logos taking turns,
+// some in the pale yellow and pink of the about page's waves (Waves.tsx). Two in
+// five are the logo's halftone print (public/assets/tagline/halftone, made by
+// scripts/halftone-logos.mjs).
 const isHalftone = (n: number) => n % 5 === 1 || n % 5 === 3;
-const PATTERNS: { logos: string[]; cells: Cell[]; from: number; to: number; colors?: string[] }[] = [
-  ...TAGLINE_WORDS.map((word, w) => ({ logos: [word], cells: scatterFor(WORD_SLOTS[w], w + 1), from: (w + ENTER) * TURN, to: (w + LEAVE) * TURN })),
-  {
-    logos: ["burst", "sparkles"],
-    // 59: a seed that spreads them evenly all around, on phones too.
-    cells: popped(scatterFor([], 59, LAST_GROUPS), 1).map((cell) => ({ ...cell, y: Math.min(cell.y, LOWEST) })),
-    from: LAST_AT,
-    to: Infinity,
-    // Some in the pale yellow and pink of the about page's waves (Waves.tsx), in turns.
-    colors: ["", "-yellow", "", "-pink", "", "-yellow", "-pink"],
-  },
-];
+const LOGOS = ["burst", "sparkles"];
+const COLORS = ["", "-yellow", "", "-pink", "", "-yellow", "-pink"];
+// 59: a seed that spreads them evenly all around.
+const SHAPES = popped([...scatter(DESKTOP_CELLS, GRID, 59), ...PHONE_CELLS], 1).map((cell, n) => ({
+  ...cell,
+  y: Math.min(cell.y, LOWEST),
+  src: `/assets/tagline/${isHalftone(n) ? "halftone/" : ""}${LOGOS[n % LOGOS.length]}${COLORS[n % COLORS.length]}.svg`,
+}));
 
 // A slight parallax between the last line's shapes and the text, as the tagline
 // comes and goes: each drifts by its own share of the scroll, the prints with the
 // text or just ahead of it, the others further ahead. None lags behind it, or
 // the lowest would be cut off by the bottom of the hero on the way out.
 // It's a scroll-driven animation in styles.css (tagline-drift): from here
-// they'd trail the scroll and jitter. The words' shapes keep still.
+// they'd trail the scroll and jitter.
 const depth = (n: number) => (isHalftone(n) ? (n % 3) * -0.015 : -0.06 - (n % 3) * 0.025);
 
 // An image in its frame: the showcase cards' frames, without their buttons and
@@ -300,7 +310,7 @@ function AssetFrame({ asset }: { asset: TaglineAsset }) {
 }
 
 // Under the cards and above the directory: the sentence, with small images of
-// the work coming and going around it, over a pattern of each part's logo.
+// the work coming and going around it, then shapes around the last line.
 export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
   const track = useRef<HTMLDivElement>(null);
   const pin = useRef<HTMLDivElement>(null);
@@ -308,7 +318,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
   const words = useRef<(HTMLSpanElement | null)[]>([]);
   const last = useRef<HTMLSpanElement>(null);
   const images = useRef(new Map<string, HTMLDivElement>());
-  const patterns = useRef<(HTMLDivElement | null)[]>([]);
+  const shapes = useRef<HTMLDivElement>(null);
   const placed = useMemo(() => place(assets), [assets]);
   // Kept past the effect, so images published while the page is open come in
   // as they should be, without the scroll playing again.
@@ -343,7 +353,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
     light(last.current, done);
     if (turning) endShine.current = shineText(pieces, colors);
     for (const { key, from, to } of placed) show(images.current.get(key), t >= from && t < to);
-    PATTERNS.forEach(({ from, to }, i) => show(patterns.current[i], t >= from && t < to));
+    show(shapes.current, done);
   };
 
   // Playing it through, and then taking the pinned stretch out of the page.
@@ -645,29 +655,16 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
   return (
     <div className="tagline-below" ref={track}>
       <div className="tagline-below-pin" ref={pin}>
-        <div className="tagline-patterns" aria-hidden="true">
-          {PATTERNS.map(({ logos, cells, colors = [""] }, i) => (
+        <div className="tagline-shapes" ref={shapes} aria-hidden="true">
+          {SHAPES.map(({ x, y, size, fade, delay, only, src }, n) => (
             <div
-              key={logos[0]}
-              ref={(node) => {
-                patterns.current[i] = node;
-              }}
-              className="tagline-pattern"
+              key={`${only} ${x} ${y}`}
+              className="tagline-logo"
+              data-only={only}
+              data-halftone={isHalftone(n) || undefined}
+              style={{ "--x": x, "--y": y, "--w": size, "--fade": fade, "--delay": `${delay}ms`, "--depth": depth(n) } as CSSProperties}
             >
-              {cells.map(({ x, y, size, fade, delay, only }, n) => {
-                const src = `/assets/tagline/${isHalftone(n) ? "halftone/" : ""}${logos[n % logos.length]}${colors[n % colors.length]}.svg`;
-                return (
-                  <div
-                    key={`${only} ${x} ${y}`}
-                    className="tagline-logo"
-                    data-only={only}
-                    data-halftone={isHalftone(n) || undefined}
-                    style={{ "--x": x, "--y": y, "--w": size, "--fade": fade, "--delay": `${delay}ms`, "--depth": i === PATTERNS.length - 1 ? depth(n) : undefined } as CSSProperties}
-                  >
-                    <img src={src} alt="" loading="lazy" decoding="async" draggable={false} />
-                  </div>
-                );
-              })}
+              <img src={src} alt="" loading="lazy" decoding="async" draggable={false} />
             </div>
           ))}
         </div>
