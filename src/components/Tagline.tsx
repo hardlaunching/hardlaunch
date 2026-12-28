@@ -4,7 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperti
 import { TAGLINE_WORDS, type TaglineAsset } from "../data/tagline";
 import { useIntroRevealed } from "../lib/intro";
 import { shineText } from "../lib/shine";
-import { onSkipTagline } from "../lib/taglineSkip";
+import { onPassTagline } from "../lib/taglinePass";
 import { TOUCH } from "../lib/touch";
 import { CoverFrame } from "./CoverFrame";
 
@@ -190,77 +190,58 @@ function popped(cells: Cell[], seed: number): (Cell & { delay: number })[] {
   });
 }
 
-// How it plays. The scroll only says when: everything comes and goes on its
-// own time once it's called (the transitions in styles.css), so wherever the
-// scroll stops, nothing is left halfway.
-// - The first line comes in when it's FIRST_AT of the way down the screen, on
-//   its way up to the middle, where it pins (.tagline-below-pin is sticky).
-// - Once it's pinned, `t` runs 0 to 1 over the scroll it's pinned for. Up to
-//   WORDS_END each word gets an equal turn: it comes in as its images pop up
+// How it plays: by the clock, from when it's in view, going through `t` from 0 to 1
+// (STEPS). Everything comes and goes on its own time once it's called (the
+// transitions in styles.css). Nothing is pinned and the page never changes length
+// or moves by itself, so scrolling on past it is always free, done or not.
+// - The first line comes in when it's START of the way up the screen.
+// - Up to WORDS_END each word gets an equal turn: it comes in as its images pop up
 //   around it, and they pop out just before the next word's. Then the last
 //   line comes in with only its shapes around it, leaving the rest to read it.
 // - The text is grey, but for the word whose turn it is, which is blue until
 //   the next one comes in. With the last line, all of it turns blue, as a
 //   light like the logo's crosses it (lib/shine.ts).
-// It plays once a visit, wherever on the site it goes in between (playedOnce,
-// until the page is reloaded): then it stays as it is, and the pinned stretch is
-// taken out of the page (cut and remove, in the effect), so scrolling back up
-// past it is ordinary scrolling. Going down past it again, there's a short
-// stretch back (restore), so it lets go as smoothly as the first time. Links to something below it skip it
-// (lib/taglineSkip.ts), which doesn't count: it's set back to play once it's
-// below the screen again (rearm).
-// On phones and touch screens (TOUCH) nothing is pinned and the page never changes
-// length or moves by itself: that fights a finger's scroll. The first swipe to get
-// here comes to rest with the tagline in the middle of the screen, by the
-// browser's own scroll snapping (html[data-tagline-snap] in styles.css), and it
-// plays by the clock from when it's in view (TOUCH_STEPS). The next swipe goes on
-// freely, whether it's done or not.
-const STILL = 160; // ms without scrolling that count as stopped
-const FIRST_AT = 0.85;
+// It only plays while it's in view. Scrolled past either way before it's done, however
+// fast, it waits where it was (`reached`) and carries on when it's back. Links to
+// something below it go by without setting it off (lib/taglinePass.ts).
+// It plays once a visit, wherever on the site it goes in between, until the page is
+// reloaded: then it stays as it is.
+// On phones and touch screens (TOUCH) a swipe can go past all of it at once, so the
+// first one to get here comes to rest with the tagline in the middle of the screen,
+// by the browser's own scroll snapping (html[data-tagline-snap] in styles.css). The
+// next goes on freely.
 const WORDS_END = 0.62;
 const TURN = WORDS_END / TAGLINE_WORDS.length;
 const ENTER = 0.06; // when in its turn a word and its images come in,
 const LEAVE = 0.96; // and when the images go
 const LAST_AT = WORDS_END + ENTER * TURN; // when the last line comes in
-// However fast the scroll, it plays no faster than this, in ms: a word's turn,
-// and the last line before the page moves on. The page stays pinned until it's
-// done: when the scroll gets ahead of it, the page gets longer, and shrinks back
-// bit by bit while the last line is up. All in small steps, never a jump back,
-// since the scrollbar shows them.
-const WORD_TIME = 450;
-const LAST_TIME = 1000;
-// On TOUCH, in ms.
-const TOUCH_LEAD = 350; // from the first line to the first word
-const TOUCH_WORD = 700; // how long a word's images are up
-const TOUCH_GAP = 110; // from those going to the next word
-const TOUCH_LAST = 320; // from the last images going to the last line, for a breath before it
-const TOUCH_SHINE = 2400; // the light over the last line, a little quicker than on desktop
-// What it goes through there: each `t` (see above), and how long after the one before.
-const TOUCH_STEPS = [
+// How far up the screen the first line is when it starts, in %. Further where nothing
+// brings it to rest in the middle, so that all the images around it are in view.
+const START = { desktop: 35, touch: 25 };
+// And how near the top of the screen it stops, in %, or starts when it's scrolled up to.
+const STOP = 20;
+// In ms.
+const LEAD = 350; // from the first line to the first word
+const WORD_TIME = 700; // how long a word's images are up
+const GAP = 110; // from those going to the next word
+const LAST_GAP = 320; // from the last images going to the last line, for a breath before it
+const TOUCH_SHINE = 2400; // the light over the last line on TOUCH, a little quicker than on desktop
+// What it goes through: each `t` (see above), and how long after the one before.
+const STEPS = [
   ...TAGLINE_WORDS.flatMap((_, w) => [
-    { t: (w + ENTER) * TURN, after: w ? TOUCH_GAP : TOUCH_LEAD },
-    { t: (w + LEAVE) * TURN, after: TOUCH_WORD },
+    { t: (w + ENTER) * TURN, after: w ? GAP : LEAD },
+    { t: (w + LEAVE) * TURN, after: WORD_TIME },
   ]),
-  { t: LAST_AT, after: TOUCH_LAST },
+  { t: LAST_AT, after: LAST_GAP },
 ];
 // The last line's shapes take the browser a moment to draw, which would hold up the
 // light. So they're drawn ahead, unseen, this long after this step: a word's images
 // are up by then, and nothing else is starting.
-const TOUCH_DRAW = { step: 4, after: 480 };
-// Pinned scroll past what it's played over, so a quick one can't run out of it,
-// in screens. Part of --tagline-scroll in styles.css.
-const TAIL = 1.5;
-const ROOM = 1; // there's always at least this much of it ahead, in screens
-const CATCH_UP = 120; // ms: about how fast it lets go of scroll it got ahead by, turning back
-// The least it eases off over when it lets go, in screens: --release in
-// styles.css. A quick scroll makes it longer.
-const RELEASE = 0.45;
-// And over how much it slows to a stop as it pins, either side of the spot, in
-// screens: --catch in styles.css. It starts playing once it's still.
-const CATCH = 0.2;
+const DRAW_AHEAD = { step: 4, after: 480 };
 
-// Outside the component, which starts over each time the home page comes back.
-let playedOnce = false;
+// How many of STEPS it has been through. Outside the component, which starts over each
+// time the home page comes back.
+let reached = 0;
 
 type Placed = {
   key: string;
@@ -338,22 +319,15 @@ function AssetFrame({ asset }: { asset: TaglineAsset }) {
 // Under the cards and above the directory: the sentence, with small images of
 // the work coming and going around it, then shapes around the last line.
 export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
-  const track = useRef<HTMLDivElement>(null);
-  const pin = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLSpanElement>(null);
   const words = useRef<(HTMLSpanElement | null)[]>([]);
   const last = useRef<HTMLSpanElement>(null);
   const images = useRef(new Map<string, HTMLDivElement>());
   const shapes = useRef<HTMLDivElement>(null);
   const placed = useMemo(() => place(assets), [assets]);
-  // Kept past the effect, so images published while the page is open come in
-  // as they should be, without the scroll playing again.
-  const played = useRef(false);
-  const skipped = useRef(false); // and that was by a link, not by playing it through
   // Cuts short the light crossing the text; set from when it all turns blue.
   const endShine = useRef<(() => void) | null>(null);
-  const at = useRef(0); // how far through it has played
-  const grown = useRef(0); // px added to the pinned stretch
 
   // Sets each piece and image to how it is at `t`.
   const draw = (started: boolean, t: number) => {
@@ -389,448 +363,136 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
     if (!revealed) return;
     // A moment later, out of the way of everything else that starts then.
     const timer = window.setTimeout(() => {
-      track.current?.querySelectorAll<HTMLImageElement>('img[loading="lazy"]').forEach((img) => {
+      stage.current?.querySelectorAll<HTMLImageElement>('img[loading="lazy"]').forEach((img) => {
         if (img.getClientRects().length > 0) img.loading = "eager";
       });
     }, 600);
     return () => window.clearTimeout(timer);
   }, [revealed, assets]);
 
-  // Playing it through, and then taking the pinned stretch out of the page.
-  // Before paint, so it can be skipped by a page change that lands past it.
+  // Playing it through. Before paint, so it's as it was left when the page comes back.
   useLayoutEffect(() => {
-    const el = track.current;
-    const box = pin.current;
-    const hero = el?.closest<HTMLElement>(".hero");
-    if (!el || !box || !hero) return;
+    const box = stage.current;
+    const line = first.current;
+    if (!box || !line) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const done = () => reduced || reached >= STEPS.length;
+    const snap = (on: boolean) => document.documentElement.toggleAttribute("data-tagline-snap", on);
+    let timer = 0;
+    let drawing = 0;
+    let still = 0;
+    let started = reached > 0;
+    let inView = false;
+    let passing = false; // on the way to something below it
 
-    // How it ends up, straight away: nothing popping in, and no light.
-    const drawEnd = () => {
-      endShine.current ??= () => {};
+    // How it is at `t`, straight away: nothing popping in, and no light.
+    const jumpTo = (t: number) => {
+      if (t >= LAST_AT) endShine.current ??= () => {};
       box.toggleAttribute("data-instant", true);
-      draw(true, 1);
+      draw(true, t);
       void box.offsetHeight; // apply it before transitions are back
       box.removeAttribute("data-instant");
     };
 
-    if (matchMedia(TOUCH).matches) {
-      const line = first.current;
-      if (!line) return;
-      // Kept at 0 even if the window is widened past where styles.css has it so.
-      hero.style.setProperty("--tagline-scroll", "0px");
-      const snap = (on: boolean) => document.documentElement.toggleAttribute("data-tagline-snap", on);
-      let timer = 0;
-      let step = 0;
-      let drawing = 0;
-      let started = false;
-      let seen = false; // on screen since it was skipped
-
-      const pause = () => {
-        window.clearTimeout(timer);
-        timer = 0;
-      };
-      const end = () => {
-        pause();
-        played.current = true;
-        if (!skipped.current) playedOnce = true;
-      };
-      const next = () => {
-        timer = window.setTimeout(() => {
-          draw(true, TOUCH_STEPS[step].t);
-          if (step === TOUCH_DRAW.step) {
-            window.clearTimeout(drawing);
-            drawing = window.setTimeout(() => shapes.current?.toggleAttribute("data-drawn", true), TOUCH_DRAW.after);
-          }
-          step += 1;
-          if (step < TOUCH_STEPS.length) next();
-          else end();
-        }, TOUCH_STEPS[step].after);
-      };
-      // The rest of it at once, for when it's skipped or scrolled away from.
-      const finish = () => {
-        end();
-        snap(false);
-        endShine.current ??= () => {};
-        draw(true, 1);
-      };
-
-      // Plays while the text is in the upper three quarters of the screen. Off the
-      // top, it's done; back down below, it waits to carry on.
-      const reading = new IntersectionObserver(
-        (entries) => {
-          if (played.current) return;
-          const { isIntersecting, boundingClientRect } = entries[entries.length - 1];
-          if (!isIntersecting) {
-            if (boundingClientRect.top < 0) finish();
-            else pause();
-            return;
-          }
-          if (timer) return;
-          if (!started) draw(true, 0);
-          started = true;
-          next();
-        },
-        { rootMargin: "0px 0px -25% 0px" },
-      );
-      // Back below the screen: ready to stop a swipe again, and from the start if
-      // it was only skipped.
-      const around = new IntersectionObserver((entries) => {
-        const { isIntersecting, boundingClientRect } = entries[entries.length - 1];
-        if (isIntersecting) {
-          seen = true;
-          return;
-        }
-        if (boundingClientRect.top < 0) return;
-        if (skipped.current && seen) {
-          played.current = skipped.current = started = false;
-          step = 0;
-          draw(false, 0);
-        }
-        if (!played.current) snap(true);
-      });
-      // Once it's playing, the next touch is free to go anywhere (with a mouse, once
-      // it's done, as a wheel's own momentum looks like the next scroll). Not as it
-      // ends: the browser goes over the whole page for this, and would hold up the light.
-      const onTouch = () => started && snap(false);
-      const onWheel = () => played.current && snap(false);
-      // While it plays, Safari often drops the click that follows a tap (the menu's,
-      // say). So a tap on a link or button then is clicked from here.
-      let tap = { x: 0, y: 0, at: 0 };
-      const onTapStart = (e: TouchEvent) => {
-        const { clientX: x, clientY: y } = e.touches[0];
-        tap = { x, y, at: e.touches.length > 1 ? 0 : e.timeStamp };
-      };
-      const onTapEnd = (e: TouchEvent) => {
-        if (!timer || !e.cancelable || e.timeStamp - tap.at > 400) return;
-        const { clientX, clientY } = e.changedTouches[0];
-        if (Math.hypot(clientX - tap.x, clientY - tap.y) > 10) return;
-        const target = (e.target as Element).closest<HTMLElement>("a[href], button");
-        if (!target) return;
-        e.preventDefault(); // or it could be clicked twice
-        target.click();
-      };
-
-      const release = onSkipTagline(() => {
-        if (played.current) return;
-        skipped.current = true;
-        seen = false;
-        const { top, bottom } = box.getBoundingClientRect();
-        if (bottom > 0 && top < window.innerHeight) {
-          seen = true;
-          finish();
-          return;
-        }
-        end();
-        snap(false);
-        drawEnd();
-      });
-
-      if (playedOnce || reduced) {
-        played.current = true;
-        drawEnd();
-      } else if (played.current) draw(true, 1);
-      else snap(true);
-      reading.observe(line);
-      around.observe(box);
-      window.addEventListener("touchstart", onTouch, { passive: true });
-      window.addEventListener("wheel", onWheel, { passive: true });
-      window.addEventListener("touchstart", onTapStart, { passive: true });
-      window.addEventListener("touchend", onTapEnd, { passive: false });
-      return () => {
-        release();
-        pause();
-        window.clearTimeout(drawing);
-        snap(false);
-        reading.disconnect();
-        around.disconnect();
-        window.removeEventListener("touchstart", onTouch);
-        window.removeEventListener("wheel", onWheel);
-        window.removeEventListener("touchstart", onTapStart);
-        window.removeEventListener("touchend", onTapEnd);
-      };
-    }
-
-    let frame = 0;
-    let timer = 0;
-    let stretched = hero.style.getPropertyValue("--tagline-scroll") !== "0px"; // is any of the pinned stretch left
-    const caught = reduced ? 0 : Math.round(CATCH * window.innerHeight);
-    el.style.setProperty("--catch", `${caught}px`);
-    el.toggleAttribute("data-catch", stretched && !reduced);
-
-    // Where the block is. The track's top goes on up past the pin's spot
-    // (`stuck`) while it's pinned: `scrolled` is by how much, out of `pinned`.
-    const measure = () => {
-      const vh = window.innerHeight;
-      const { top, bottom, height } = box.getBoundingClientRect();
-      const stuck = (vh - height) / 2;
-      return {
-        vh,
-        top,
-        bottom,
-        height,
-        stuck,
-        scrolled: stuck - el.getBoundingClientRect().top,
-        pinned: el.offsetHeight - box.offsetHeight,
-      };
-    };
-
-    // Moves the page, and tells the scroll listeners now, not a frame later,
-    // so the sky's parallax moves with it.
-    const moveTo = (y: number) => {
-      if (Math.abs(y - window.scrollY) < 1) return;
-      window.scrollTo({ top: y, behavior: "instant" });
-      window.dispatchEvent(new Event("scroll"));
-    };
-
-    // What lets go of the tagline well, in px of pinned stretch: enough behind
-    // it that the cards above stay off the screen, and enough ahead for the
-    // directory to come in from under it. `speed` is the scroll's, in px a ms:
-    // the faster, the longer it eases off.
-    const rest = (speed: number) => {
-      const { vh, stuck, height } = measure();
-      const release = Math.min(0.8 * vh, Math.max(RELEASE * vh, speed * 120));
-      const under = hero.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
-      return {
-        release,
-        behind: Math.max(stuck, caught),
-        ahead: Math.max(release, vh - (stuck + height + under) + 20),
-      };
-    };
-    const stretch = (px: number) => hero.style.setProperty("--tagline-scroll", `${px}px`);
-
-    // Cuts the pinned stretch down to that. While it's pinned none of this can
-    // be seen; past it, the page moves by as much, so nothing does either.
-    const cut = (speed: number) => {
-      const { scrolled, pinned } = measure();
-      const { release, behind, ahead } = rest(speed);
-      const length = Math.round(behind + ahead);
-      // Before the page gets shorter, which can itself move the scroll.
-      const y = window.scrollY + (scrolled >= pinned ? length - pinned : Math.min(0, behind - scrolled));
-      stretch(length);
-      el.style.setProperty("--release", `${Math.round(release)}px`);
-      el.toggleAttribute("data-release", !reduced);
-      el.toggleAttribute("data-catch", !reduced);
-      moveTo(y);
-      stretched = true;
-    };
-
-    // The rest of it goes once the tagline is off the top of the screen and
-    // the scrolling has stopped, when nothing above the directory shows.
-    const remove = () => {
-      stretched = false;
-      const before = hero.getBoundingClientRect().bottom;
-      stretch(0);
-      el.removeAttribute("data-release");
-      el.removeAttribute("data-catch");
-      if (before < window.innerHeight) moveTo(window.scrollY + hero.getBoundingClientRect().bottom - before);
-    };
-    // Scrolled back up until it's below the screen: just enough of a stretch to
-    // let go of it smoothly on the way down again.
-    const restore = () => {
-      const release = Math.round(RELEASE * window.innerHeight);
-      stretch(release);
-      el.style.setProperty("--release", `${release}px`);
-      el.toggleAttribute("data-release", true);
-      el.toggleAttribute("data-catch", true);
-      stretched = true;
-    };
-    // The same after it was skipped: back to how it was before it played.
-    const rearm = () => {
-      window.removeEventListener("scroll", wait);
-      hero.style.removeProperty("--tagline-scroll");
-      el.removeAttribute("data-release");
-      el.toggleAttribute("data-catch", !reduced);
-      stretched = true;
-      played.current = skipped.current = false;
-      at.current = grown.current = 0;
-      last = doneAt = speed = quickest = extra = 0;
-      seen = null;
-      draw(false, 0);
-      listen();
-    };
-    // Below the screen; or at the top of the page, where on a tall window some
-    // of the stage still shows, too low for the first line to have come in.
-    const below = () => {
-      const { vh, top, height } = measure();
-      return top > vh || (window.scrollY < 2 && top + height / 2 >= FIRST_AT * vh);
-    };
-    let from = window.scrollY;
-    const wait = () => {
+    const pause = () => {
       window.clearTimeout(timer);
-      // Only on the way up: a link's scroll down past it, already under way,
-      // would end up in the wrong place.
-      const up = window.scrollY < from;
-      from = window.scrollY;
-      if (up && (skipped.current || (!stretched && !reduced)) && below()) {
-        if (skipped.current) rearm();
-        else restore();
-        return;
-      }
-      if (!stretched) return;
+      timer = 0;
+    };
+    const next = () => {
       timer = window.setTimeout(() => {
-        if (measure().bottom < 0) remove();
-      }, STILL);
+        timer = 0;
+        draw(true, STEPS[reached].t);
+        if (reached === DRAW_AHEAD.step) {
+          window.clearTimeout(drawing);
+          drawing = window.setTimeout(() => shapes.current?.toggleAttribute("data-drawn", true), DRAW_AHEAD.after);
+        }
+        reached += 1;
+        if (!done()) next();
+      }, STEPS[reached].after);
     };
-    const waitToRemove = () => {
-      from = window.scrollY;
-      window.addEventListener("scroll", wait, { passive: true });
-      wait();
+    const play = () => {
+      if (timer || !inView || passing || done()) return;
+      if (!started) draw(true, 0);
+      started = true;
+      next();
     };
 
-    const stop = () => {
-      cancelAnimationFrame(frame);
-      frame = 0; // or it couldn't start again
-      window.removeEventListener("scroll", request);
-      window.removeEventListener("resize", request);
+    const reading = new IntersectionObserver(
+      (entries) => {
+        inView = entries[entries.length - 1].isIntersecting;
+        if (inView) play();
+        else pause();
+      },
+      { rootMargin: `-${STOP}% 0px -${matchMedia(TOUCH).matches ? START.touch : START.desktop}% 0px` },
+    );
+    // Until the page has been still for this long, in ms.
+    const passFor = (ms: number) => {
+      window.clearTimeout(still);
+      still = window.setTimeout(() => {
+        passing = false;
+        window.removeEventListener("scroll", onPassing);
+        if (!started) snap(true);
+        play();
+      }, ms);
     };
-    const finish = (speed: number) => {
-      played.current = true;
-      if (!skipped.current) playedOnce = true;
-      stop();
-      draw(true, 1);
-      cut(speed);
-      waitToRemove();
+    const onPassing = () => passFor(200);
+    // Once it's playing, the next touch is free to go anywhere (with a mouse, once
+    // it's done, as a wheel's own momentum looks like the next scroll). Not as it
+    // ends: the browser goes over the whole page for this, and would hold up the light.
+    const onTouch = () => started && snap(false);
+    const onWheel = () => done() && snap(false);
+    // While it plays, Safari often drops the click that follows a tap (the menu's,
+    // say). So a tap on a link or button then is clicked from here.
+    let tap = { x: 0, y: 0, at: 0 };
+    const onTapStart = (e: TouchEvent) => {
+      const { clientX: x, clientY: y } = e.touches[0];
+      tap = { x, y, at: e.touches.length > 1 ? 0 : e.timeStamp };
     };
-
-    let last = 0; // the last frame's time while it's playing, else 0
-    let doneAt = 0; // when the last line came in
-    let settling = { behind: 0, ahead: 0 }; // the pinned stretch then, either side of the scroll
-    let seen: number | null = null; // how far it was scrolled last time
-    let speed = 0;
-    let quickest = 0; // the most that's been since the last line came in
-    let extra = 0; // px of scroll to leave out, that it had got ahead by
-    const tick = (now: number) => {
-      frame = 0;
-      if (played.current) return;
-      const { vh, top, height, scrolled, pinned } = measure();
-      // Past it all in one go (the End key, the scrollbar): nothing to hold.
-      if (scrolled >= pinned) {
-        finish(0);
-        return;
-      }
-      const elapsed = last ? Math.min(now - last, 50) : 16;
-      const moved = seen === null ? 0 : scrolled - seen;
-      speed += (Math.max(0, moved) / elapsed - speed) * 0.3;
-      let playing = true;
-
-      if (doneAt) {
-        // The last line is up: the stretch settles to what it's cut to at the end.
-        const p = Math.min(1, (now - doneAt) / LAST_TIME);
-        if (p === 1 || moved < -1) {
-          finish(speed);
-          return;
-        }
-        // Along a set path, whatever the scroll does meanwhile, or the two would
-        // shake the scrollbar between them.
-        const left = 1 - p * p * (3 - 2 * p);
-        quickest = Math.max(quickest, speed);
-        const { behind, ahead } = rest(quickest);
-        // Room so a quick scroll can't outrun it.
-        const enough = Math.max(ahead, Math.min(quickest * 200, 1.2 * vh));
-        const to = behind + (settling.behind - behind) * left;
-        const y = window.scrollY + to - scrolled;
-        stretch(to + enough + Math.max(0, settling.ahead - enough) * left);
-        moveTo(y);
-      } else {
-        const length = pinned - grown.current - TAIL * vh; // what the whole of `t` is played over
-        if (scrolled <= caught) extra = 0;
-        // Turned back: straight away from what's showing, not first through
-        // whatever the scroll got ahead by.
-        else if (moved < -1) extra += Math.max(0, scrolled - moved - caught - extra - at.current * length);
-        const target = Math.min(1, Math.max(0, (scrolled - caught - extra) / length));
-        at.current =
-          reduced || target < at.current ? target : Math.min(target, at.current + (elapsed / WORD_TIME) * TURN);
-        draw(top + height / 2 < FIRST_AT * vh, at.current); // the text is in the middle
-        if (at.current >= LAST_AT) {
-          if (reduced) {
-            finish(speed);
-            return;
-          }
-          doneAt = now;
-        }
-        const short = ROOM * vh - (pinned - scrolled);
-        if (extra > 0) {
-          const some = extra < 2 ? extra : extra * (1 - Math.exp(-elapsed / CATCH_UP));
-          const drop = Math.min(some, scrolled - caught);
-          const shrink = Math.min(grown.current, drop);
-          extra -= drop;
-          grown.current -= shrink;
-          const y = window.scrollY - drop;
-          if (shrink) stretch(pinned - shrink);
-          moveTo(y);
-        } else if (short > 0) {
-          grown.current += short;
-          stretch(pinned + short);
-        }
-        if (doneAt) {
-          const { scrolled, pinned } = measure();
-          settling = { behind: scrolled, ahead: pinned - scrolled };
-          // It's long since still, and the animation would run a frame behind
-          // the changing height, nudging it. Back with the cut.
-          el.removeAttribute("data-catch");
-        }
-        playing = at.current < target || extra > 0 || doneAt > 0;
-      }
-      seen = measure().scrolled;
-      last = playing ? now : 0;
-      if (playing) request();
-    };
-    const request = () => {
-      frame ||= requestAnimationFrame(tick);
-    };
-    const listen = () => {
-      window.addEventListener("scroll", request, { passive: true });
-      window.addEventListener("resize", request);
-      request();
+    const onTapEnd = (e: TouchEvent) => {
+      if (!timer || !e.cancelable || e.timeStamp - tap.at > 400) return;
+      const { clientX, clientY } = e.changedTouches[0];
+      if (Math.hypot(clientX - tap.x, clientY - tap.y) > 10) return;
+      const target = (e.target as Element).closest<HTMLElement>("a[href], button");
+      if (!target) return;
+      e.preventDefault(); // or it could be clicked twice
+      target.click();
     };
 
-    const release = onSkipTagline(() => {
-      if (!played.current) {
-        skipped.current = true;
-        // Already in view, it plays its way to the end; otherwise it's just
-        // there, with nothing popping in as the page goes by.
-        const { top, bottom } = box.getBoundingClientRect();
-        if (first.current?.hasAttribute("data-shown") && bottom > 0 && top < window.innerHeight) {
-          endShine.current ??= () => {}; // no light for a tagline that's skipped
-          finish(0);
-          return;
-        }
-        played.current = true;
-        stop();
-        drawEnd();
-        remove();
-        waitToRemove();
-        return;
-      }
-      const { top, bottom } = box.getBoundingClientRect();
-      if (bottom < 0 || top > window.innerHeight) remove();
+    const release = onPassTagline(() => {
+      if (done()) return;
+      pause();
+      passing = true;
+      snap(false);
+      window.addEventListener("scroll", onPassing, { passive: true });
+      passFor(600); // it can take a moment to set off
     });
 
-    if (playedOnce && !played.current) {
-      // Back on the home page, at its top or on the way to a link's anchor.
-      played.current = true;
-      drawEnd();
-      if (reduced) remove();
-      else restore();
-      waitToRemove();
-    } else if (played.current) {
-      draw(true, 1);
-      waitToRemove();
-    } else listen();
+    if (done()) jumpTo(1);
+    else if (started) jumpTo(STEPS[reached - 1].t);
+    else snap(true);
+    reading.observe(line);
+    window.addEventListener("touchstart", onTouch, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchstart", onTapStart, { passive: true });
+    window.addEventListener("touchend", onTapEnd, { passive: false });
     return () => {
       release();
-      stop();
-      window.clearTimeout(timer);
-      window.removeEventListener("scroll", wait);
+      pause();
+      window.clearTimeout(drawing);
+      window.clearTimeout(still);
+      window.removeEventListener("scroll", onPassing);
+      snap(false);
+      reading.disconnect();
+      window.removeEventListener("touchstart", onTouch);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTapStart);
+      window.removeEventListener("touchend", onTapEnd);
     };
   }, [placed]);
 
-  // A tall track to scroll through, with the text and the images around it
-  // pinned in the middle of the screen while it does. On TOUCH, no taller than they are.
   return (
-    <div className="tagline-below" ref={track}>
-      <div className="tagline-below-pin" ref={pin}>
+    <div className="tagline-below">
+      <div className="tagline-below-stage" ref={stage}>
         <div className="tagline-shapes" ref={shapes} aria-hidden="true">
           {SHAPES.map(({ x, y, size, fade, delay, only, src }, n) => (
             <div

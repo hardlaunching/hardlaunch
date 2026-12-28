@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore, type MouseEvent } from "react";
-import { skipTagline } from "./taglineSkip";
+import { passTagline } from "./taglinePass";
 
 // Page changes, on top of Next's router: the home page at "/", and the
 // separate pages (blog, about) at their own paths. Links go through `navigate`
@@ -237,7 +237,7 @@ function transition(path: string, go: (() => void) | null, hash = "") {
       run: () => {
         if (id !== generation) return;
         // The anchor is past the tagline, which shouldn't play on the way.
-        if (hash) skipTagline();
+        if (hash) passTagline();
         jumpTo(keep);
         then();
       },
@@ -349,7 +349,7 @@ export function navigate(href: string) {
     // address bar never left, so just scroll to the anchor if there is one.
     settle();
     if (url.hash) {
-      skipTagline();
+      passTagline();
       document.getElementById(url.hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
     }
     return;

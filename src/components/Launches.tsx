@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { tileWidths } from "../data/content";
 import type { Launch, Media } from "../sanity/launches";
 import { RowOutline, useRowOutline } from "../lib/rowOutline";
-import { skipTagline } from "../lib/taglineSkip";
+import { passTagline } from "../lib/taglinePass";
 import { DotWave } from "./DotWave";
 
 // Opens a company's row and scrolls the directory to it, from anywhere on the
@@ -702,8 +702,8 @@ export function Launches({ launches }: { launches: Launch[] }) {
       const rows = [...(list.current?.querySelectorAll<HTMLElement>(".launch-row") ?? [])];
       const index = rows.findIndex((row) => row.dataset.id === id);
       if (index < 0) return;
-      // Before measuring: it takes the tagline's pinned scroll out of the page.
-      skipTagline();
+      // So the tagline doesn't play as the page goes by it.
+      passTagline();
       const lost = rows
         .slice(0, index)
         .filter((row) => !MULTIPLE_OPEN && row.dataset.open === "true")

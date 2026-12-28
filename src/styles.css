@@ -2092,19 +2092,13 @@ html[data-riso="assets"] .site-logo img {
      tall. A unit is a rem, or less if the stage wouldn't fit on the screen. */
   --tagline-unit: min(1rem, calc((100svh - 14rem) / 58));
   --tagline-stage-height: calc(58 * var(--tagline-unit));
-  /* The scroll it stays pinned for while the words and images come and go
-     (Tagline.tsx), 150svh of it to spare for a quick scroll. Cut down once it
-     has played, then set to 0. */
-  --tagline-scroll: 370svh;
-  --tagline-below-height: calc(var(--tagline-stage-height) + var(--tagline-scroll));
   --tagline-below-top: calc(var(--grid-top) + var(--media-height) + var(--tagline-gap));
   /* + 0.2rem for the 2px .launches tucks under the hero. */
-  --hero-height: calc(var(--tagline-below-top) + var(--tagline-below-height) + var(--tagline-gap) - 10rem + 0.2rem);
+  --hero-height: calc(var(--tagline-below-top) + var(--tagline-stage-height) + var(--tagline-gap) - 10rem + 0.2rem);
 }
 
-/* Under the cards: a tall track (Tagline.tsx scrolls through it) holding the
-   stage, pinned in the middle of the screen: the three lines in its middle, in
-   blue, and small framed images scattered around them. */
+/* Under the cards: the stage, with the three lines in its middle, in blue, and
+   small framed images scattered around them, coming and going (Tagline.tsx). */
 .tagline-below {
   position: absolute;
   /* In front of the cloud bank along the hero's bottom (.front-clouds). */
@@ -2112,77 +2106,14 @@ html[data-riso="assets"] .site-logo img {
   left: 0;
   right: 0;
   top: var(--tagline-below-top);
-  height: var(--tagline-below-height);
+  height: var(--tagline-stage-height);
 }
 
-.tagline-below-pin {
-  position: sticky;
-  top: calc((100svh - var(--tagline-stage-height)) / 2);
-  height: var(--tagline-stage-height);
+.tagline-below-stage {
+  position: relative;
+  height: 100%;
   /* The images are only to look at; the page under them stays clickable. */
   pointer-events: none;
-}
-
-/* Pinning and letting go. Pinning, it slows to a stop over --catch px either
-   side of its spot. Letting go: instead of going from still to the scroll's speed at once, it
-   picks up over --release px either side of where it would have, easing off a
-   little early and ending up just where it would be. Driven by the scroll, so
-   it's exactly in step with it; browsers without that just let go. */
-@supports (animation-timeline: view()) {
-  .tagline-below {
-    view-timeline: --tagline block;
-  }
-
-  .tagline-below[data-catch] .tagline-below-pin {
-    /* Where the track's top reaches the pin's, the middle of the animation. */
-    --pins: calc((100svh + var(--tagline-stage-height)) / 2);
-    animation: tagline-catch linear both;
-    animation-timeline: --tagline;
-    animation-range: entry calc(var(--pins) - var(--catch)) entry calc(var(--pins) + var(--catch));
-  }
-
-  .tagline-below[data-release] .tagline-below-pin {
-    /* Where the track's end reaches the pin's, the middle of the animation. */
-    --let-go: calc((100svh + var(--tagline-stage-height)) / 2);
-    animation:
-      tagline-catch linear both,
-      tagline-release linear both;
-    animation-timeline: --tagline, --tagline;
-    animation-range:
-      entry calc(var(--pins) - var(--catch)) entry calc(var(--pins) + var(--catch)),
-      exit calc(100% - var(--let-go) - var(--release)) exit calc(100% - var(--let-go) + var(--release));
-  }
-}
-
-/* Together, two halves of a parabola: slowing down evenly from 1 to 0, or
-   speeding up from 0 to 1. One moves it by transform and the other by
-   translate, so they add up where they overlap. */
-@keyframes tagline-catch {
-  from {
-    transform: translateY(0);
-    animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 0.3333);
-  }
-  50% {
-    transform: translateY(calc(var(--catch) / 4));
-    animation-timing-function: cubic-bezier(0.3333, 0.6667, 0.6667, 1);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes tagline-release {
-  from {
-    translate: 0 0;
-    animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 0.3333);
-  }
-  50% {
-    translate: 0 calc(var(--release) / -4);
-    animation-timing-function: cubic-bezier(0.3333, 0.6667, 0.6667, 1);
-  }
-  to {
-    translate: 0 0;
-  }
 }
 
 .tagline-below-text {
@@ -2329,8 +2260,8 @@ html[data-riso="assets"] .site-logo img {
   transition-delay: calc(var(--order) * 55ms);
 }
 
-/* Skipped past (lib/taglineSkip.ts): all there at once. */
-.tagline-below-pin[data-instant] :is(.tagline-piece, .tagline-asset, .tagline-logo) {
+/* Put back how it was left: all there at once. */
+.tagline-below-stage[data-instant] :is(.tagline-piece, .tagline-asset, .tagline-logo) {
   transition: none;
 }
 
@@ -2379,33 +2310,20 @@ html[data-riso="assets"] .site-logo img {
   opacity: max(var(--fade), 0.75);
 }
 
-/* The last line's drift as the tagline comes and goes, by the scroll itself, as
-   its pinning and letting go are (.tagline-below-pin): from a screen before it
-   pins, and to a screen after it lets go. One's on the logo, by transform, and
-   the other on the image in it, so they add up. That one's by translate: the
-   image's transform is what scales it down to size (see .social img). */
+/* The last line's drift as the tagline comes and goes, by the scroll itself: from a
+   screen before it's in the middle to a screen after. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .tagline-shapes[data-shown] :is(.tagline-logo, .tagline-logo img) {
+    .tagline-below {
+      view-timeline: --tagline block;
+    }
+
+    .tagline-shapes[data-shown] .tagline-logo {
       --middle: calc((100svh + var(--tagline-stage-height)) / 2);
-      animation: tagline-drift-in linear both;
+      animation: tagline-drift linear both;
       animation-timeline: --tagline;
-      animation-range: entry calc(var(--middle) - 100svh) entry var(--middle);
+      animation-range: entry calc(var(--middle) - 100svh) exit calc(100% - var(--middle) + 100svh);
     }
-
-    .tagline-shapes[data-shown] .tagline-logo img {
-      animation-name: tagline-drift-out;
-      animation-range: exit calc(100% - var(--middle)) exit calc(100% - var(--middle) + 100svh);
-    }
-  }
-}
-
-@keyframes tagline-drift-in {
-  from {
-    transform: translateY(calc(var(--depth) * -100svh));
-  }
-  to {
-    transform: translateY(0);
   }
 }
 
@@ -2415,15 +2333,6 @@ html[data-riso="assets"] .site-logo img {
   }
   to {
     transform: translateY(calc(var(--depth) * 100svh));
-  }
-}
-
-@keyframes tagline-drift-out {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: 0 calc(var(--depth) * 100svh);
   }
 }
 
@@ -2460,13 +2369,8 @@ html[data-riso="assets"] .site-logo img {
 
 /* Phones and touch screens (lib/touch.ts). A finger's scroll carries on by
    itself, and the browser draws the page a little after it moves, so here
-   nothing is pinned or moved by the scroll, which would trail it and shake. The
-   tagline plays by the clock instead (Tagline.tsx). */
+   nothing is moved by a script with the scroll, which would trail it and shake. */
 @media (max-width: 899px), (hover: none) {
-  .hero:has(> .hero-grid[data-layout="media"]) {
-    --tagline-scroll: 0px;
-  }
-
   /* Until it has played, the first swipe that would go past the tagline comes to
      rest on it instead. The browser does this itself, as part of the swipe. */
   html[data-tagline-snap] {
@@ -2481,7 +2385,7 @@ html[data-riso="assets"] .site-logo img {
     scroll-snap-stop: always;
   }
 
-  /* Softer than on desktop, where the scroll's own pace carries them: each set
+  /* Softer than on desktop: each set
      eases in, one after another, and clears before the next. */
   .tagline-piece[data-shown] {
     transition-duration: 420ms, 420ms, 500ms;
@@ -2517,24 +2421,9 @@ html[data-riso="assets"] .site-logo img {
     transition-delay: calc(var(--delay) + 300ms);
   }
 
-  /* Drawn before they're called for (TOUCH_DRAW in Tagline.tsx). */
+  /* Drawn before they're called for (DRAW_AHEAD in Tagline.tsx). */
   .tagline-shapes[data-drawn] .tagline-logo {
     will-change: transform, scale, opacity;
-  }
-
-  /* The last line's shapes still drift. With no pinned stretch between coming and
-     going it's one movement, so one animation on each does it. */
-  .tagline-shapes[data-shown] .tagline-logo img {
-    animation: none;
-  }
-
-  .tagline-below .tagline-shapes[data-shown] .tagline-logo {
-    animation-name: tagline-drift;
-    animation-range: entry calc(var(--middle) - 100svh) exit calc(100% - var(--middle) + 100svh);
-  }
-
-  .tagline-below:is([data-catch], [data-release]) .tagline-below-pin {
-    animation: none;
   }
 
   /* Shrinks and grows in one go, once the page leaves its top or is back there
