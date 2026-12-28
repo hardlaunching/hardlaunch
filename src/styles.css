@@ -2481,34 +2481,6 @@ html[data-riso="assets"] .site-logo img {
     scroll-snap-stop: always;
   }
 
-  /* And until then, that's where the page ends (hold in Tagline.tsx): --held is how
-     far down the tagline's middle is. The footer is set aside below the screen, where
-     it adds nothing to the page's length and still counts as further down. */
-  main[data-held] {
-    height: calc(var(--held) + 50lvh);
-    overflow-y: clip;
-  }
-
-  /* White under the end of it, where iPads would show a line of the blue behind the
-     page (phones have it white there already: data-on-white). */
-  @media (min-width: 900px) {
-    main[data-held]::after {
-      content: "";
-      position: fixed;
-      z-index: -4;
-      inset: auto 0 0;
-      height: 4rem;
-      background: #fff;
-    }
-  }
-
-  .site-footer[data-held] {
-    position: fixed;
-    top: 300vh;
-    left: 0;
-    right: 0;
-  }
-
   /* Softer than on desktop, where the scroll's own pace carries them: each set
      eases in, one after another, and clears before the next. */
   .tagline-piece[data-shown] {
