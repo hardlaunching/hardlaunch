@@ -2415,11 +2415,13 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
     width: 100%;
   }
 
-  /* Two columns that stack on their own, so a short card doesn't leave a gap
-     under it waiting for a taller one beside it. */
+  /* The first card runs the full width, with the other four 2x2 under it. A
+     grid rather than CSS columns, which Safari can balance as three and one. */
   .media-stage {
-    columns: 2;
-    column-gap: 1.2rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.4rem 1.2rem;
+    align-items: start;
   }
 
   .media-card {
@@ -2428,13 +2430,27 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
     top: auto;
     translate: none;
     width: auto;
-    margin-bottom: 1.4rem;
-    break-inside: avoid;
   }
 
-  /* The first card runs the full width, so the other four pair up under it. */
   .media-card:first-child {
-    column-span: all;
+    grid-column: 1 / -1;
+  }
+
+  /* Filled down the left column, then the right. */
+  .media-card:nth-child(2) {
+    grid-area: 2 / 1;
+  }
+
+  .media-card:nth-child(3) {
+    grid-area: 3 / 1;
+  }
+
+  .media-card:nth-child(4) {
+    grid-area: 2 / 2;
+  }
+
+  .media-card:nth-child(5) {
+    grid-area: 3 / 2;
   }
 
   /* Only the social buttons between the logo and the cards here. The tagline under them sits --tagline-gap from the last card and
@@ -2453,7 +2469,7 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   .tagline-below {
     position: relative;
     top: auto;
-    /* The columns drop the last card's bottom margin, so the whole gap is here. */
+    /* The last cards have no margin under them, so the whole gap is here. */
     margin: var(--tagline-gap) 0 0;
   }
 
@@ -2501,6 +2517,44 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   .media-label .tag {
     height: 2rem;
     padding: 0 0.6rem;
+  }
+
+  /* Smaller again on the four half-width cards, to fit their thin bars and
+     leave room beside a long name. The pill's shading shrinks with it. */
+  .media-card:not(:first-child) {
+    & .media-label {
+      gap: 0.7rem;
+    }
+
+    /* Clear of the bar's three buttons, even with the longest name. */
+    & .media-frame-site .media-label {
+      gap: 0.4rem;
+    }
+
+    & :is(.media-label .tag, .media-year) {
+      font-size: 0.9rem;
+      letter-spacing: -0.009rem;
+    }
+
+    & .media-label .tag {
+      height: 1.6rem;
+      padding: 0 0.45rem;
+      border-radius: 0.5rem;
+    }
+
+    & .media-label .tag::after {
+      box-shadow:
+        inset 0 -0.32rem 0.49rem 0 var(--pill-shade),
+        inset 0 0.128rem 0.128rem 0 var(--pill-shade),
+        inset -0.51rem 0.54rem 0.9rem 0 rgba(255, 255, 255, 0.74),
+        inset 0 0.064rem 0.128rem 0 var(--pill-shade);
+    }
+
+    & .media-plate {
+      margin-bottom: 0.6rem;
+      padding: 0.4rem 0.9rem 0.4rem 0.4rem;
+      border-radius: 0.8rem;
+    }
   }
 
   .front-clouds,

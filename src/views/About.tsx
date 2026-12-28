@@ -4,7 +4,7 @@ import { useRef, useState, type CSSProperties, type RefObject } from "react";
 import { RunningUnicorn } from "../components/RunningUnicorn";
 import { SkySlot } from "../components/Sky";
 import { Team } from "../components/Team";
-import { ABOUT_PIECES, ABOUT_TEXT, type Piece } from "../data/about";
+import { ABOUT_PIECES, type Piece } from "../data/about";
 import type { Teammate } from "../data/team";
 import { useDrag } from "../lib/useDrag";
 import { useDrift } from "../lib/useDrift";
@@ -73,7 +73,8 @@ function StagePiece({ piece, order, stage }: { piece: Piece; order: number; stag
 // polaroids and stickers scattered down both sides. They can all be dragged
 // anywhere on the stage, and stop at its edges. Scrolling, they drift up past
 // the text (lib/useDrift.ts). The team (components/Team.tsx) comes after it.
-export function AboutPage({ team }: { team: Teammate[] }) {
+// `text` is the manifesto, a paragraph each.
+export function AboutPage({ text, team }: { text: string[]; team: Teammate[] }) {
   const stage = useRef<HTMLElement>(null);
   useDrift(stage, EDGE);
   return (
@@ -85,8 +86,8 @@ export function AboutPage({ team }: { team: Teammate[] }) {
       <section className="page-body about" ref={stage} aria-label="About Hard Launch">
         <RunningUnicorn className="about-unicorn" />
         <div className="about-text">
-          {ABOUT_TEXT.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
+          {text.map((paragraph, i) => (
+            <p key={i}>{paragraph}</p>
           ))}
         </div>
         {ABOUT_PIECES.map((piece, i) => (

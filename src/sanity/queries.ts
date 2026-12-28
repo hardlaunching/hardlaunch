@@ -137,6 +137,11 @@ export const LAUNCHES_QUERY = defineQuery(`
   }
 `);
 
+// The about page's text, a paragraph to a line.
+export const MANIFESTO_QUERY = defineQuery(`
+  *[_id == "aboutPage"][0].manifesto
+`);
+
 // The about page's team, in the Studio's order, without anyone hidden there.
 export const TEAM_QUERY = defineQuery(`
   *[_id == "aboutPage"][0].team[defined(name) && hidden != true] {

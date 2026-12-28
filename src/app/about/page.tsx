@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { ABOUT_TEXT } from "../../data/about";
 import { SITE_OPEN_GRAPH } from "../../lib/meta";
 import { sanityFetch } from "../../sanity/live";
-import { TEAM_QUERY } from "../../sanity/queries";
+import { MANIFESTO_QUERY, TEAM_QUERY } from "../../sanity/queries";
 import { toTeam } from "../../sanity/team";
 import { AboutPage } from "../../views/About";
 
@@ -16,6 +17,10 @@ export const metadata: Metadata = {
 
 export default async function About() {
   // stega: false for clean values, as on the blog (app/blog/page.tsx).
-  const { data: team } = await sanityFetch({ query: TEAM_QUERY, stega: false });
-  return <AboutPage team={toTeam(team)} />;
+  const [{ data: team }, { data: manifesto }] = await Promise.all([
+    sanityFetch({ query: TEAM_QUERY, stega: false }),
+    sanityFetch({ query: MANIFESTO_QUERY, stega: false }),
+  ]);
+  const text = (manifesto ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+  return <AboutPage text={text.length ? text : ABOUT_TEXT} team={toTeam(team)} />;
 }

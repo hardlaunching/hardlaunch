@@ -319,6 +319,7 @@ export type AboutPage = {
   _createdAt: string;
   _updatedAt: string;
   _rev: string;
+  manifesto?: string;
   team?: Array<
     {
       _key: string;
@@ -1115,6 +1116,11 @@ export type LAUNCHES_QUERY_RESULT = Array<{
 }>;
 
 // Source: ../hard-launch/src/sanity/queries.ts
+// Variable: MANIFESTO_QUERY
+// Query: *[_id == "aboutPage"][0].manifesto
+export type MANIFESTO_QUERY_RESULT = null | string;
+
+// Source: ../hard-launch/src/sanity/queries.ts
 // Variable: TEAM_QUERY
 // Query: *[_id == "aboutPage"][0].team[defined(name) && hidden != true] {    _key,    name,    avatar,    roles,    bio,    likes,    tint,    pastel,    photo  }
 export type TEAM_QUERY_RESULT = Array<{
@@ -1145,6 +1151,7 @@ declare global {
     '{\n  "chosen": *[_id == "landingPage"][0]{\n    "site": site[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "video": video[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "zine": zine[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "polaroid": polaroid[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "video2": video2[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n}\n  },\n  "featured": *[_type == "project" && featured == true && defined(slug.current)] | order(launchDate desc, name asc) {\n    \n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n,\n    "media": media[defined(kind)]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n  }\n}': SHOWCASE_QUERY_RESULT;
     '\n  *[_id == "landingPage"][0].taglineAssets[defined(image.asset) && defined(word) && defined(kind)] {\n    _key,\n    word,\n    kind,\n    caption,\n    image\n  }\n': TAGLINE_ASSETS_QUERY_RESULT;
     '\n  *[_type == "project" && defined(slug.current) && defined(launchDate) && defined(logo.asset)]\n    | order(launchDate desc, name asc) {\n    "id": slug.current,\n    name,\n    launchDate,\n    color,\n    logoWidth,\n    "logoUrl": logo.asset->url,\n    "logoRatio": logo.asset->metadata.dimensions.aspectRatio,\n    industry,\n    founder,\n    blurb,\n    backers,\n    launchUrl,\n    website,\n    media[]{\n      _type,\n      caption,\n      image,\n      pages,\n      \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n    }\n  }\n': LAUNCHES_QUERY_RESULT;
+    '\n  *[_id == "aboutPage"][0].manifesto\n': MANIFESTO_QUERY_RESULT;
     '\n  *[_id == "aboutPage"][0].team[defined(name) && hidden != true] {\n    _key,\n    name,\n    avatar,\n    roles,\n    bio,\n    likes,\n    tint,\n    pastel,\n    photo\n  }\n': TEAM_QUERY_RESULT;
   }
 }

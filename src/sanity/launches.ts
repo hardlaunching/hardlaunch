@@ -81,8 +81,8 @@ function toMedia(items: Company["media"]): Media[] {
         },
       ];
     }
-    // A zine is all its spreads, one after another.
-    const images = item._type === "mediaZine" ? (item.pages ?? []) : item.image ? [item.image] : [];
+    // A zine is only its first spread here; its pages turn on the home page's card.
+    const images = item._type === "mediaZine" ? (item.pages ?? []).filter((page) => page.asset).slice(0, 1) : item.image ? [item.image] : [];
     return images.flatMap((image): Media[] => {
       if (!image.asset) return [];
       const src = urlFor(image).width(IMAGE_WIDTH).fit("max").auto("format").url();

@@ -123,10 +123,15 @@ function useStrip(open: boolean) {
       const w = tile.offsetWidth;
       const left = tile.offsetLeft - el.scrollLeft;
       const right = left + w;
-      // 0 while clear of the edge zone, 1 once wholly past its inner line.
-      const inLeft = zoneLeft && Math.min(1, Math.max(0, (zoneLeft - left) / w));
-      const inRight = zoneRight && Math.min(1, Math.max(0, (right - (view - zoneRight)) / w));
-      const t = Math.max(inLeft, inRight);
+      // How far it reaches into each edge zone, in px.
+      const inLeft = zoneLeft && Math.max(0, zoneLeft - left);
+      const inRight = zoneRight && Math.max(0, right - (view - zoneRight));
+      // 0 while it's clear of the edge zones, or fills all the space between them
+      // (one wider than that, as on phones, never fits clear of both); 1 once
+      // it's wholly past an inner line.
+      const clear = view - zoneLeft - zoneRight;
+      const shown = Math.max(0, w - inLeft - inRight);
+      const t = inLeft || inRight ? 1 - Math.min(1, shown / Math.max(1, Math.min(w, clear))) : 0;
       const eased = t * t * (3 - 2 * t);
       if (eased < 0.001) {
         if (tile.style.transform) {

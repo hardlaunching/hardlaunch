@@ -35,7 +35,8 @@ export const ABOUT_PIECES: Piece[] = [
   { id: "launching", kind: "note", text: "so when are you launching?", at: [-37.2, 71.9, 28.6, 12], phone: [3, -12, 26, 6], drift: 0.12 },
 ];
 
-// The manifesto, a paragraph each.
+// The manifesto, a paragraph each, for while the Studio's field is empty
+// (app/about/page.tsx).
 export const ABOUT_TEXT = [
   "You can spend years building something worth paying attention to. Then you get one chance to introduce it. Most teams give that part a week.",
   "We think the launch deserves the same care as the product. We work alongside founders to find the story, then make the film, design the brand, build the site, and throw the party. Whatever it takes to get that story out into the world.",
