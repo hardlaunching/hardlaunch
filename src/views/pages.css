@@ -20,10 +20,10 @@
   height: calc(var(--clouds-solid) - 14rem);
 }
 
-/* No title (the blog and about pages): the page starts higher, partway into
-   the clouds' fade. */
+/* No title (the blog's list): just the sky. The page has its own layout from the
+   top of the screen (.blog-landing). */
 .page-header[data-bare] {
-  height: calc(var(--clouds-solid) - 28rem);
+  height: 0;
 }
 
 .page-header-content {
@@ -103,7 +103,9 @@
 }
 
 /* The frame: the SVG sliced at its corners (22 SVG units) and, along the
-   bottom, just above the caption strip's inner corners (40 units). */
+   bottom, just above the caption strip's inner corners (40 units). It's a
+   picture of the SVG at 4x (scripts/render-frames.mjs), as the SVG itself is
+   very slow to paint. */
 .post-cover::after {
   content: "";
   position: absolute;
@@ -111,8 +113,39 @@
   border-style: solid;
   border-color: transparent;
   border-width: 2.2rem 2.2rem 4rem;
-  border-image: url("/assets/frames/cover.svg") 22 22 40 / 2.2rem 2.2rem 4rem stretch;
+  border-image: url("/assets/frames/cover.webp") 88 88 160 / 2.2rem 2.2rem 4rem stretch;
   pointer-events: none;
+}
+
+/* The thin frame (thin.svg, the same art without the caption strip): an even
+   ring all round, as thin on a big picture as on a small one. It's drawn on
+   ::before, with the other frame clear on ::after, so a copy flying into a post
+   can fade from one to the other. */
+.post-cover[data-thin]::before,
+.post-cover.cover-flight::before {
+  content: "";
+  position: absolute;
+  z-index: 1; /* over the picture */
+  inset: 0;
+  border: 2.2rem solid transparent;
+  border-image: url("/assets/frames/thin.webp") 88 / 2.2rem stretch;
+  pointer-events: none;
+}
+
+/* Only there to fade in on a flight. */
+.post-cover[data-thin]:not(.cover-flight)::after {
+  content: none;
+}
+
+.post-cover[data-thin] :is(img, canvas) {
+  height: calc(100% - 2 * (var(--ring) - var(--tuck)));
+}
+
+.post-cover[data-thin]::after,
+.post-cover[data-thin] figcaption[data-active],
+.post-cover.cover-flight:not([data-thin])::before,
+.post-cover.cover-flight:not([data-thin]) .blog-tag {
+  opacity: 0;
 }
 
 /* The caption, debossed into the strip: Repro Mono in a faint black that
@@ -143,7 +176,7 @@
   text-shadow: 0 0.1rem 0.04rem rgba(255, 255, 255, 0.6);
 }
 
-/* With several images stacked (the blog index's lead), only the active one
+/* With several images stacked, only the active one
    and its caption show; changing it crossfades. */
 .post-cover :is(img, canvas),
 .post-cover figcaption {
@@ -162,6 +195,17 @@
   z-index: 15;
   margin: 0;
   pointer-events: none;
+}
+
+/* On the way, its frame turns from the index's thin one to the post's. */
+.post-cover.cover-flight :is(img, canvas) {
+  transition: height 380ms var(--ease-out);
+}
+
+.post-cover.cover-flight::before,
+.post-cover.cover-flight::after,
+.post-cover.cover-flight .blog-tag {
+  transition: opacity 380ms var(--ease-out);
 }
 
 /* A post comes in top to bottom, quickly: the "Blog" label, title, details,
@@ -272,62 +316,307 @@ html:is([data-route="entering"], [data-route="entered"]) main .post-contents {
   color: var(--blue);
 }
 
-.page-back {
+/* The 404 page (NotFound.tsx): one screen of open sky, with nothing on it but
+   the small logo, the side menu and two small lines in the middle. */
+.page:has(.not-found) {
+  height: 100vh;
+  height: 100svh;
+  min-height: 0;
+}
+
+.page-body.not-found {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 0;
   font-family: "Repro Mono", ui-monospace, monospace;
   font-size: 1.4rem;
+  line-height: 1;
   text-transform: uppercase;
-  color: var(--blue);
-  text-decoration: none;
+  color: #fff;
+}
+
+/* White, so not until the clouds have dropped past the middle of the screen. */
+.not-found p {
+  margin: 0;
+  opacity: 0;
+}
+
+html[data-sky="above"] .not-found p {
+  opacity: 1;
+  animation: not-found-in 700ms ease-out 1000ms backwards;
+}
+
+@keyframes not-found-in {
+  from {
+    opacity: 0;
+    filter: blur(0.6rem);
+  }
+}
+
+html:has(.not-found) .balloon {
+  pointer-events: none;
+}
+
+html:has(.not-found) .balloon img {
+  opacity: 0;
+}
+
+html:has(.not-found) :is(.site-footer, .socials) {
+  display: none;
+}
+
+/* It opens among the clouds, where the home page has them, and climbs. */
+html:has(.not-found) .sky-stand-in {
+  --edge: var(--clouds-top);
 }
 
 /* ---------- Blog index ---------- */
 
-/* The blog index divides the site's grid width (--grid-width, the same edges
-   as the directory and footer) into twelve columns, with the page grid's
-   gutter. */
-.launches-table.blog-table {
-  --blog-col: calc((var(--grid-width) - 11 * var(--grid-gutter)) / 12);
+/* As wide as the landing page's directory (--table-width on .launches-table),
+   and on its gutter. */
+.page-body.blog {
+  width: max-content;
 }
 
-/* The list and, beside it, the hovered (or newest) post's framed image
-   (Blog.tsx): the list across the first seven columns, the image across the
-   last five, level with the list's first row and staying in view while the
-   list scrolls. */
-.blog-browse {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  column-gap: var(--grid-gutter);
-  align-items: start;
+/* The first screen, down to the filters along its bottom, which line up with the
+   social buttons (.socials). The spotlight is centered on the screen: the space
+   kept clear for the logo above it is matched below, filters included. */
+.blog-landing {
+  --bar-space: 5.75rem; /* the filters, and the space under them */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: calc(100vh - var(--bar-space));
+  min-height: calc(100svh - var(--bar-space));
+  padding: 20.2rem 0 calc(20.2rem - var(--bar-space));
 }
 
-.blog-browse .blog-list {
-  grid-column: 1 / span 7;
+/* Text and picture, side by side in the middle; the link is the whole width. On short, wide screens the picture
+   gets smaller, so the filters stay in view. */
+/* Before there's anything to read: one line in the middle of the screen. */
+.blog-landing[data-empty] {
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 0;
 }
 
-.blog-preview {
-  grid-column: 8 / span 5;
-  position: sticky;
-  top: 14rem;
-}
-
-.blog-preview .post-cover {
+.blog-empty {
   margin: 0;
+  font-family: "Allo", system-ui, sans-serif;
+  font-size: 2.4rem;
+  letter-spacing: -0.03rem;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--blue);
+}
+
+.blog-spotlight {
+  display: grid;
+  grid-template-columns: 38rem auto;
+  justify-content: center;
+  column-gap: 7rem;
+  align-items: center;
+  width: 100%;
+  margin: auto 0;
+  animation: blog-card-in 620ms var(--ease-out) backwards;
+}
+
+.blog-spotlight .post-cover {
+  width: min(60rem, max(36rem, (100vh - 42rem) * 1.5));
+}
+
+.blog-link {
+  border-radius: 1.2rem;
+  color: #000;
+  font-family: "Allo", system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.blog-link:focus-visible {
+  outline: 0.2rem solid var(--blue);
+  outline-offset: 0.6rem;
+}
+
+.blog-link .post-cover {
+  margin: 0;
+  aspect-ratio: 3 / 2;
+}
+
+/* Every post, three to a row. At least a screen tall under the filters, so the
+   page can always scroll far enough for them to stick (Blog.tsx). */
+.blog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  column-gap: 4.8rem;
+  row-gap: 5.6rem;
+  min-height: 100vh;
+  padding-top: 4rem;
+}
+
+.blog-card .blog-link {
+  display: block;
+}
+
+/* The category, inside the picture's bottom right corner. */
+.tag.blog-tag {
+  position: absolute;
+  z-index: 2; /* over the frame */
+  right: calc(var(--ring) + 0.9rem);
+  bottom: calc(var(--ring) + 0.8rem);
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.6rem;
+  color: var(--pill-fg);
+  font-size: 1rem;
+  letter-spacing: -0.01rem;
+}
+
+.blog-spotlight .blog-tag {
+  padding: 0.5rem 0.8rem;
+  border-radius: 0.75rem;
+  font-size: 1.3rem;
+}
+
+.blog-title {
+  margin: 1.6rem 0 0;
+  font-weight: 700;
+  font-size: 1.8rem;
+  letter-spacing: -0.02rem;
+  line-height: 1.2;
+  transition: color 180ms ease-out;
+}
+
+@media (hover: hover) {
+  .blog-link:hover .blog-title {
+    color: var(--blue);
+  }
+}
+
+.blog-link:focus-visible .blog-title {
+  color: var(--blue);
+}
+
+.blog-dek {
+  margin: 0.5rem 0 0;
+  color: #757575;
+  font-size: 1.3rem;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.blog-meta {
+  display: flex;
+  margin: 1.3rem 0 0;
+  color: #757575;
+  font-family: "Repro Mono", ui-monospace, monospace;
+  font-size: 1.15rem;
+  letter-spacing: -0.0115rem;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.blog-card .blog-meta span + span::before {
+  content: "|";
+  margin: 0 1.2rem;
+}
+
+/* The spotlight's text: centered in its half, with the reading time and day at
+   either end of the line under it. */
+.blog-spotlight .blog-text {
+  text-align: center;
+}
+
+.blog-spotlight .blog-title {
+  margin: 0;
+  font-size: 3.6rem;
+  letter-spacing: -0.04rem;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.blog-spotlight .blog-dek {
+  margin-top: 1.6rem;
+  font-size: 1.4rem;
+  text-wrap: balance;
+}
+
+.blog-spotlight .blog-meta {
+  justify-content: space-between;
+  width: 36rem;
+  max-width: 100%;
+  margin: 4rem auto 0;
+  font-size: 1.3rem;
+  letter-spacing: -0.013rem;
 }
 
 /* The filters (Blog.tsx): on the left, a white plate like the landing page's
    card labels (.media-plate) holding a plain "Posts" label and the chosen
    filter's pill; along the right, the others. Every pill has the card labels'
    inset shading in its own category's colors. */
-/* As wide as the list below it (its seven columns), so the pills on the
-   right end where the list does. */
 .blog-filters {
-  width: calc(7 * var(--blog-col) + 6 * var(--grid-gutter));
-  position: relative; /* for the pills popping out (Blog.tsx) */
+  position: sticky; /* under the small logo; also holds the pills popping out */
+  z-index: 3; /* over the posts */
+  top: 9.8rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1.2rem;
-  margin: 0 0 3.2rem;
+}
+
+/* Once they stick, the posts blur away as they pass behind them: heavily from
+   the top of the screen down past the filters, then more lightly, so it eases
+   out rather than ending on a line. */
+.blog-filters::before,
+.blog-filters::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -9.8rem;
+  bottom: -3rem;
+  left: 50%;
+  width: 100vw;
+  translate: -50% 0;
+  -webkit-backdrop-filter: blur(0);
+  backdrop-filter: blur(0);
+  visibility: hidden; /* a blur of nothing still costs a pass over the page */
+  mask-image: linear-gradient(to top, transparent, #000 4rem);
+  pointer-events: none;
+  transition:
+    -webkit-backdrop-filter 200ms ease-out,
+    backdrop-filter 200ms ease-out;
+}
+
+.blog-filters::after {
+  bottom: -6rem;
+}
+
+.blog-filters[data-stuck]::before,
+.blog-filters[data-stuck]::after {
+  visibility: visible;
+}
+
+.blog-filters[data-stuck]::before {
+  -webkit-backdrop-filter: blur(2.4rem);
+  backdrop-filter: blur(2.4rem);
+  pointer-events: auto; /* the posts blurred behind it can't be clicked */
+}
+
+.blog-filters[data-stuck]::after {
+  -webkit-backdrop-filter: blur(0.6rem);
+  backdrop-filter: blur(0.6rem);
+}
+
+/* Solid over the pictures passing behind. */
+.blog-filters[data-stuck] .blog-others .tag.blog-filter {
+  opacity: 1;
 }
 
 .media-plate.blog-plate {
@@ -405,14 +694,14 @@ html:is([data-route="entering"], [data-route="entered"]) main .post-contents {
   }
 }
 
-/* Switching filters, the new list's rows come in one after another, blurred
+/* Switching filters, the new grid's cards come in one after another, blurred
    and a little low, like the directory's entrance. */
-.blog-row {
-  animation: blog-row-in 620ms var(--ease-out) both;
+.blog-card {
+  animation: blog-card-in 620ms var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 55ms);
 }
 
-@keyframes blog-row-in {
+@keyframes blog-card-in {
   from {
     opacity: 0;
     filter: blur(0.6rem);
@@ -421,29 +710,10 @@ html:is([data-route="entering"], [data-route="entered"]) main .post-contents {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .blog-row {
+  .blog-spotlight,
+  .blog-card {
     animation: none;
   }
-}
-
-/* Each post is a directory row (.launch-head): the title takes the room, and
-   the category and month get fixed widths (their longest, "Case study" and a
-   month), so they line up from row to row. */
-.launch-head.blog-head {
-  grid-template-columns: minmax(0, 1fr) 9rem 7rem;
-  padding-left: 0;
-  min-height: 6.4rem;
-}
-
-.blog-cat {
-  color: #a3a3a3;
-}
-
-.blog-title {
-  grid-column: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--blue);
 }
 
 /* ---------- Post ---------- */
@@ -580,48 +850,471 @@ html:is([data-route="entering"], [data-route="entered"]) main .post-contents {
 
 /* ---------- About ---------- */
 
-/* The team, three to a row, centered, the first row reaching up into the
-   clouds' fade. */
-.team {
-  display: grid;
-  grid-template-columns: repeat(3, 27rem);
-  justify-content: center;
-  gap: 3.6rem 3.2rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* Room for the strip of color; the stage starts as it fades to white. */
+.page-header.about-sky {
+  height: 13.5rem;
 }
 
-/* Each card sizes its polaroid frame (whose borders are in cqw). */
-.team-card {
+@media (max-width: 899px) {
+  .page-header.about-sky {
+    height: 17rem;
+  }
+}
+
+/* The stage: the whole width of the page, down to the team. The pieces are
+   placed on it by their middles, from its center line (data/about.ts), and
+   can't be dragged off it. Presses on its empty parts go through to the
+   balloons behind. */
+.page-body.about {
+  width: 100%;
+  min-height: 90rem;
+  padding: 10.8rem 0 6rem;
+  pointer-events: none;
+}
+
+/* The canvas in it is a hair narrower, so its dots land on whole pixels. */
+.about-unicorn {
+  width: 15.6rem;
+  aspect-ratio: 68 / 42;
+  margin: 0 auto;
+}
+
+.about-unicorn canvas {
+  display: block;
+  margin: 0 auto;
+}
+
+.about-text {
+  width: 35rem;
+  margin: 10.2rem auto 0;
+  font-size: 1.6rem;
+  letter-spacing: -0.01rem;
+  line-height: 3.05rem;
+  text-align: justify;
+  pointer-events: auto;
+}
+
+.about-text p + p {
+  margin-top: 1.6rem;
+}
+
+.about-piece {
+  position: absolute;
+  top: var(--y);
+  left: calc(50% + var(--x));
+  width: var(--w);
+  transform: translate(-50%, -50%);
+}
+
+.about-drag {
+  rotate: var(--turn);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The polaroid frame's borders are in cqw, so it needs its width from here.
+   Picked up, a piece lifts a touch. */
+.about-art {
   container-type: inline-size;
+  transition: scale 260ms var(--ease-out);
 }
 
-.team-card .media-frame-polaroid .media-screen.team-photo {
-  aspect-ratio: 1;
+.about-drag[data-dragging] .about-art {
+  scale: 1.03;
+}
+
+.about-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.about-art .media-screen img {
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A strip of paper with a blue glow round it. */
+.about-note {
+  display: block;
+  padding: 0.35em 0;
+  background: #fff;
+  box-shadow: 0 0 1rem rgba(0, 174, 255, 0.35);
+  color: #ff9be6;
+  font-size: 7.6cqw;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* It all comes in with the white, behind the colors: the unicorn and text
+   sharpen in like a post does, the polaroids rise and fade (blurring things
+   that big costs frames while the colors are still moving), and the stickers
+   are stuck on last. Its own cascade shows in place of the page change's
+   fade-in. */
+.about-unicorn,
+.about-text {
+  animation: post-in 700ms var(--ease-out) 450ms backwards;
+}
+
+.about-text {
+  animation-delay: 540ms;
+}
+
+.about-art {
+  animation: about-in 700ms var(--ease-out) calc(540ms + var(--n) * 80ms) backwards;
+}
+
+.about-piece:not([data-kind="polaroid"]) .about-art {
+  animation: about-stick 420ms var(--ease-spring) calc(700ms + var(--n) * 70ms) backwards;
+}
+
+@keyframes about-in {
+  from {
+    opacity: 0;
+    translate: 0 1.2rem;
+  }
+}
+
+@keyframes about-stick {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+
+html:is([data-route="entering"], [data-route="entered"]) main .page-body.about {
+  opacity: 1;
+  filter: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-unicorn,
+  .about-text,
+  .about-art,
+  .about-piece:not([data-kind="polaroid"]) .about-art {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ---------- The about page's team (components/Team.tsx) ---------- */
+
+.page-body.team {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9rem;
+  width: 100%;
+  padding: 24rem 0 22rem;
+}
+
+/* The folder, not scrolled to yet; Team.tsx pops it in when it is. */
+.page-body.team [data-waiting] {
+  opacity: 0;
+}
+
+/* The folder, drawn in team.svg. --u is one unit of that drawing, so
+   everything on it is placed and sized in the drawing's own numbers. */
+.team-folder {
+  --width: 58rem;
+  --u: calc(var(--width) / 453);
+  position: relative;
+  flex: none;
+  width: var(--width);
+  height: calc(var(--u) * 350);
+}
+
+.team-folder-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.team-swatch,
+.team-avatar,
+.team-name,
+.team-bio,
+.team-likes,
+.team-likes-label {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+/* Each part of the folder has a layer per person (layers in Team.tsx). The new
+   one fades in over the old one as it goes, with no gap between them: any dip
+   where both are faint reads as a blink. */
+.team-layer {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 360ms ease-in-out,
+    visibility 0s 360ms;
+}
+
+.team-layer[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 360ms ease-out;
+}
+
+.team-swatch,
+.team-avatar {
+  left: calc(var(--u) * 18.2);
+  top: calc(var(--u) * 55.9);
+  width: calc(var(--u) * 60.3);
+  height: calc(var(--u) * 59.8);
+}
+
+/* The chosen person's pastel, multiplied over the white square in team.svg so
+   the drawing's shading shows through it. */
+.team-swatch {
+  border-radius: calc(var(--u) * 15.2);
+  mix-blend-mode: multiply;
+  transition: background-color 360ms ease-out;
+}
+
+.team-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.team-name {
+  left: calc(var(--u) * 265.4);
+  top: calc(var(--u) * 14.7);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(var(--u) * 168);
+  height: calc(var(--u) * 32);
+  padding: 0 calc(var(--u) * 5) 0 calc(var(--u) * 10);
+}
+
+.team-name h2 {
+  margin: 0;
+  font-size: calc(var(--u) * 12.5);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.team-pills {
+  display: flex;
+  gap: calc(var(--u) * 2.5);
+}
+
+.team-pills .tag {
+  --pill: color-mix(in srgb, var(--role) 26%, #fff);
+  padding: calc(var(--u) * 4.4) calc(var(--u) * 4.5);
+  border-radius: calc(var(--u) * 5);
+  color: var(--role);
+  font-size: calc(var(--u) * 9.4);
+}
+
+/* The pills' gloss (.tag in styles.css), sized to these smaller ones and kept
+   behind the words, so it doesn't wash them out. */
+.team-pills .tag {
+  isolation: isolate;
+}
+
+.team-pills .tag::after {
+  z-index: -1;
+  box-shadow:
+    inset -0.4em 0.45em 0.8em 0 rgba(255, 255, 255, 0.7),
+    inset 0 0.1em 0.12em 0 var(--shade),
+    inset 0 -0.06em 0.45em 0 var(--shade);
+}
+
+.team-bio,
+.team-likes {
+  left: calc(var(--u) * 105.4);
+  width: calc(var(--u) * 328);
+  overflow-y: auto;
+  scrollbar-width: none;
+  color: #808080;
+  font-size: calc(var(--u) * 15.4);
+  letter-spacing: -0.01em;
+  line-height: calc(var(--u) * 18);
+}
+
+.team-bio {
+  top: calc(var(--u) * 60);
+  height: calc(var(--u) * 155);
+  padding: calc(var(--u) * 5) calc(var(--u) * 12);
+}
+
+.team-likes-label {
+  left: calc(var(--u) * 106);
+  top: calc(var(--u) * 227);
+  background-color: #7a7a7a;
+  font-family: "Repro Mono", ui-monospace, monospace;
+  font-size: calc(var(--u) * 10.5);
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+/* Debossed into the folder and the card, like the year on a media card
+   (.media-year in styles.css): the color fills the letters and a soft white
+   highlight from just below leaves their top edges shadowed. These words are
+   smaller, so the highlight is sized to them and the colors are a shade deeper,
+   or it would wash them out. */
+.team-likes-label,
+.team-roles span {
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: 0 0.067em 0.027em rgba(255, 255, 255, 0.55);
+}
+
+.team-roles span {
+  background-color: color-mix(in oklch, var(--role), black 20%);
+}
+
+.team-likes {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  top: calc(var(--u) * 247);
+  height: calc(var(--u) * 65);
+  padding: 0 calc(var(--u) * 12) 0 calc(var(--u) * 36);
+  list-style: none;
+  line-height: calc(var(--u) * 21);
+}
+
+.team-likes li {
+  position: relative;
+}
+
+.team-likes li::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--u) * -16);
+  top: calc(50% - var(--u) * 3);
+  width: calc(var(--u) * 6);
+  height: calc(var(--u) * 6);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Everyone's photo, each on a white card with their roles below. */
+.team-grid {
+  --photo: 14.2rem;
+  --label: 3rem;
+  --gap: 1.3rem;
+  --row-gap: 1.8rem;
+  position: relative;
+  /* Four to a row, and a shorter last row centered under the others. The hair
+     of extra width keeps rounding from pushing the fourth onto the next row. */
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  flex: none;
+  width: calc(4 * var(--photo) + 3 * var(--gap) + 1px);
+  gap: var(--row-gap) var(--gap);
+}
+
+.team-card {
+  display: block;
+  flex: none;
+  width: var(--photo);
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow:
+    0 0.6rem 0.8rem -0.4rem rgba(0, 0, 0, 0.09), /* drawn in, so it only shows below */
+    inset 0 -0.3rem 0.5rem rgba(0, 0, 0, 0.09);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.team-card:focus-visible {
+  outline: 0.2rem solid var(--blue);
+  outline-offset: 0.7rem;
+}
+
+/* Someone in halftone dots of their color on a pale tint of it
+   (HalftonePhoto.tsx), with the photo itself over it once they're chosen. */
+.team-photo {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  height: var(--photo);
+  overflow: hidden;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--tint) 11%, #fff);
+  box-shadow: 0 0.3rem 0.4rem -0.2rem rgba(0, 0, 0, 0.12);
 }
 
 .team-photo img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-/* The name in a white pill with gray type, like a card label's company. */
-.media-label .tag.team-name {
-  --pill: #ffffff;
-  --pill-fg: #a0a0a0;
-  color: var(--pill-fg);
+.team-print {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--tint); /* the ink */
 }
 
-/* The role printed beside it in blue, where a card label has its year. */
-/* (Printed plainly, not pressed in like a card's year.) */
-.media-year.team-role {
-  background: none;
-  text-shadow: none;
-  color: var(--blue);
+.team-full {
+  opacity: 0;
+  transition: opacity 380ms ease-in-out;
+}
+
+.team-card[aria-pressed="true"] .team-full {
+  opacity: 1;
+}
+
+.team-roles {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  column-gap: 0.6em;
+  box-sizing: border-box;
+  height: var(--label);
+  padding: 0 0.9rem;
+  font-family: "Repro Mono", ui-monospace, monospace;
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Round the chosen card: the directory's ring of dots (.launch-outline in
+   styles.css, which has the dots' size, spacing and speed), sprung sideways as
+   well as up and down by lib/rowOutline.tsx. */
+.launch-outline.team-outline {
+  --radius: 1.6rem; /* the card's, plus the padding */
+  box-sizing: border-box;
+  left: 0;
+  right: auto;
+  width: var(--w, 0px);
+  padding: 0.6rem; /* how far outside the card it sits */
+  transform: translate(var(--x, 0px), var(--y, 0px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-full {
+    transition: none;
+  }
 }
 
 /* ---------- Phones ---------- */
@@ -654,10 +1347,61 @@ html:is([data-route="entering"], [data-route="entered"]) main .post-contents {
     grid-column: 1 / -1;
   }
 
-  /* The team, two to a row, filling the width. */
-  .team {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2rem 1.4rem;
+  /* Two polaroids above the text and two below it, rather than beside it. */
+  .page-body.about {
+    min-height: 0;
+    padding: 2.5rem 0 62rem;
+  }
+
+  .about-unicorn {
+    width: 17rem;
+  }
+
+  .about-text {
+    width: 35rem;
+    margin-top: 43rem;
+    font-size: 1.7rem;
+    line-height: 3.1rem;
+    text-align: left;
+  }
+
+  .about-piece {
+    top: var(--phone-y);
+    left: calc(50% + var(--phone-x));
+    width: var(--phone-w);
+  }
+
+  .about-drag {
+    rotate: var(--phone-turn);
+  }
+
+  /* The photos over the folder, both in view at once. */
+  .page-body.team {
+    flex-direction: column;
+    gap: 3.6rem;
+    padding: 2.5rem 0 10rem;
+  }
+
+  .team-folder {
+    --width: 39.5rem;
+  }
+
+  .team-grid {
+    order: -1;
+    --photo: 9.1rem;
+    --label: 3.8rem;
+    --gap: 1rem;
+    --row-gap: 1.6rem;
+  }
+
+  .team-roles {
+    padding: 0 0.6rem;
+    white-space: normal;
+    font-size: 1.05rem;
+  }
+
+  .launch-outline.team-outline {
+    padding: 0.45rem;
   }
 
   /* The plate on one line, the other pills on their own line below it,
@@ -668,6 +1412,12 @@ html:is([data-route="entering"], [data-route="entered"]) main .post-contents {
     flex-wrap: wrap;
     align-items: flex-start;
     row-gap: 1rem;
+    top: 7.6rem;
+  }
+
+  .blog-filters::before,
+  .blog-filters::after {
+    top: -7.6rem;
   }
 
   .blog-others {
@@ -678,44 +1428,66 @@ html:is([data-route="entering"], [data-route="entered"]) main .post-contents {
     scrollbar-width: none;
   }
 
-  .page-header[data-bare] {
-    height: calc(var(--clouds-solid) - 19rem);
+  /* The filters are two lines here, and end above the menu along the bottom. */
+  .page-body.blog {
+    width: 100%;
   }
 
-  /* Like the directory on phones: title, month. */
-  .launch-head.blog-head {
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 1.2rem;
+  .blog-landing {
+    --bar-space: 16.4rem;
+    padding: 18.2rem 0 3rem;
+  }
+
+  /* The picture over the text. */
+  .blog-spotlight {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2rem;
+    padding-top: 2rem;
+  }
+
+  .blog-spotlight .post-cover {
+    order: -1;
+    width: 100%;
+  }
+
+  .blog-spotlight .blog-text {
+    justify-self: center;
+    width: 34rem;
+  }
+
+  .blog-spotlight .blog-title {
+    font-size: 3rem;
+  }
+
+  .blog-spotlight .blog-dek {
+    margin-top: 1rem;
+    font-size: 1.5rem;
+  }
+
+  .blog-spotlight .blog-meta {
+    margin-top: 2rem;
+  }
+
+  /* One post to a row. */
+  .blog-grid {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4.4rem;
   }
 
   .blog-title {
-    grid-column: auto;
-    white-space: normal;
-    line-height: 1.25;
+    font-size: 2rem;
   }
 
-  .blog-cat {
-    display: none;
+  .blog-dek {
+    font-size: 1.5rem;
+  }
+
+  .blog-meta {
+    font-size: 1.25rem;
   }
 
   .post-body {
     font-size: 1.6rem;
-  }
-
-  /* The image goes above the list, at full width. */
-  .blog-browse {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 2.4rem;
-  }
-
-  .blog-browse .blog-list,
-  .blog-preview {
-    grid-column: 1 / -1;
-  }
-
-  .blog-preview {
-    position: static;
-    order: -1;
   }
 
   /* No room beside the text on phones. */

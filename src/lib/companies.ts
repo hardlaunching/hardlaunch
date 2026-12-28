@@ -1,11 +1,11 @@
-// Turns the `companies` list into what the balloons and the directory render.
-import { companies, type Company, type Point } from "../data/content";
-import { LOGOS, MEDIA_FILES } from "./assets.generated";
+// Turns the `companies` list into the balloons. The directory's companies come
+// from Sanity (sanity/launches.ts).
+import { companies, type Point } from "../data/content";
+import { LOGOS } from "./assets.generated";
 
 const FIGMA_WIDTH = 1728;
 const BALLOON_RANGE: Point = [60, 120]; // longest side a logo can keep as exported
 const BALLOON_FALLBACK = 90; // longest side of a logo rescaled into range
-const DIRECTORY_SCALE = 0.3608; // directory logo width, relative to the balloon
 const PHONE_BALLOON_SCALE = 0.58; // matches --balloon-scale in styles.css
 const SEARCH_STEP = 15;
 
@@ -28,72 +28,8 @@ export type BalloonDef = {
   scatterPhone: Point;
 };
 
-export type Media = { kind: "image" | "video"; src: string; alt: string; caption: string };
-
-// "../assets/media/acme/02-launch-film.mp4" -> "Launch film"
-const captionFromPath = (path: string) => {
-  const words = (path.split("/").pop() ?? "")
-    .replace(/\.[^.]+$/, "")
-    .replace(/^\d+[\s._-]*/, "")
-    .replace(/[_-]+/g, " ")
-    .trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
-export type Launch = Pick<Company, "id" | "name" | "date" | "color" | "link"> & {
-  logo: string;
-  media: Media[]; // the expanded directory row's strip, in order; empty shows gray tiles
-  w: number;
-  h: number;
-  type: string;
-  founder: string;
-  blurb: string;
-  backers: string[];
-  website?: string;
-};
-
-// Stand-in copy for directory rows whose company hasn't filled these in yet.
-const PLACEHOLDER = {
-  type: "Consumer",
-  founder: "Zain Javaid",
-  blurb: (name: string) =>
-    `${name} helps companies create task-specific models that beat foundation models at a fraction of the cost. ` +
-    `Teams bring their own data, and ${name} handles the training, evaluation and deployment, so a model that fits ` +
-    `the job is running in production within weeks instead of months.`,
-  backers: ["a16z", "Audacious", "Abstract"],
-};
-
 type Art = { src: string; w: number; h: number };
 type Circle = { x: number; y: number; r: number };
-
-// Images and videos for each company's directory row: whatever is in
-// public/assets/media/<id>/, in filename order (name them 01-…, 02-… to set it).
-const VIDEO = /\.(mp4|webm|mov|m4v)$/i;
-
-function companyMedia(company: Company): Media[] {
-  const prefix = `/assets/media/${company.id}/`;
-  const found = MEDIA_FILES
-    .filter((path) => path.startsWith(prefix))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    .map((path): Media => {
-      const caption = captionFromPath(path);
-      return { kind: VIDEO.test(path) ? "video" : "image", src: path, alt: caption, caption };
-    });
-  if (found.length) return found;
-  // Nothing in the folder: fall back to `tiles` in content.ts.
-  return (company.tiles ?? []).flatMap((tile) =>
-    tile.src
-      ? [
-          {
-            kind: VIDEO.test(tile.src) ? ("video" as const) : ("image" as const),
-            src: tile.src,
-            alt: tile.alt ?? "",
-            caption: tile.caption ?? tile.alt ?? "",
-          },
-        ]
-      : [],
-  );
-}
 
 function readArt(file: string): Art | undefined {
   const svg = LOGOS[file];
@@ -191,30 +127,4 @@ function placeBalloons(): BalloonDef[] {
   return balloons.sort((a, b) => a.x - b.x);
 }
 
-function toLaunch(company: Company): Launch {
-  const { id, name, date, color, link, directoryWidth } = company;
-  const own = readArt(`${id}.directory`);
-  const art = own ?? balloonArt(id);
-  const w = directoryWidth ?? (own ? own.w : art.w * DIRECTORY_SCALE);
-  return {
-    id,
-    name,
-    date,
-    color,
-    link,
-    media: companyMedia(company),
-    logo: art.src,
-    w,
-    h: (w * art.h) / art.w,
-    type: company.type ?? PLACEHOLDER.type,
-    founder: company.founder ?? PLACEHOLDER.founder,
-    blurb: company.blurb ?? PLACEHOLDER.blurb(name),
-    backers: company.backers ?? PLACEHOLDER.backers,
-    website: company.website,
-  };
-}
-
 export const balloons = placeBalloons();
-// The directory lists the newest launches first. "YYYY-MM" sorts as text, and
-// the sort is stable, so companies in the same month keep their order in content.ts.
-export const launches = [...companies].sort((a, b) => b.date.localeCompare(a.date)).map(toLaunch);

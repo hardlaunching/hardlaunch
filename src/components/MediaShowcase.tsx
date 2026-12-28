@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { mediaShowcase, type MediaComponent, type MediaExample } from "../data/content";
+import type { MediaComponent, MediaExample, Slide } from "../data/content";
 import { useIntroRevealed } from "../lib/intro";
 import { useDrag, type Inset } from "../lib/useDrag";
 import { useFollow } from "../lib/useFollow";
 import { showLaunch } from "./Launches";
 import { SlideMedia, useReducedMotion } from "./CyclingMedia";
+import { Zine } from "./Zine";
 const siteFrame = "/assets/frames/site.svg";
 const videoFrame = "/assets/frames/video.svg";
 
@@ -52,17 +53,62 @@ function useCycle(count: number, durationMs: number, offsetMs: number, enabled: 
   return [index, step] as const;
 }
 
+// False while the card is scrolled well out of view, so its videos stop.
+function useInView(ref: RefObject<HTMLElement | null>) {
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { rootMargin: "100px" });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return inView;
+}
+
+type ScreenProps = { item: MediaComponent; index: number; playing: boolean; step: (by: 1 | -1) => void };
+
+// The examples by piece of work, and where in the list each one starts.
+function toPieces(examples: MediaExample[]) {
+  const pieces: { key: string; start: number; slides: Slide[] }[] = [];
+  examples.forEach(({ piece, slide }, i) => {
+    const last = pieces.at(-1);
+    if (last?.key === piece) last.slides.push(slide);
+    else pieces.push({ key: piece, start: i, slides: [slide] });
+  });
+  return pieces;
+}
+
 // The media, with its left and right halves as back and forward buttons (the
 // cursor turns into an arrow over each, see Cursor.tsx). Only the frame or
-// label around it drags the card.
-function Screen({ item, index, step }: { item: MediaComponent; index: number; step: (by: 1 | -1) => void }) {
+// label around it drags the card. Only the example showing and the ones either
+// side of it are loaded, and those two only once the intro is over, so what's
+// on show comes first. A zine turns its own pages, and only fades to another zine.
+function Screen({ item, index, playing, step }: ScreenProps) {
+  const count = item.examples.length;
+  const pieces = toPieces(item.examples);
+  const revealed = useIntroRevealed();
+  const near = (i: number) => i === index || (revealed && [1, count - 1].includes((i - index + count) % count));
   return (
     <div className="media-screen">
-      {item.examples.map((example, i) => (
-        <div key={i} className="slide" data-active={i === index} aria-hidden={i !== index}>
-          <SlideMedia slide={example.slide} active={i === index} />
-        </div>
-      ))}
+      {pieces.map(({ start, slides }) => {
+        const active = index >= start && index < start + slides.length;
+        const spreads = slides.filter((slide) => slide.kind === "image");
+        return (
+          <div key={item.examples[start].key} className="slide" data-active={active} aria-hidden={!active}>
+            {slides.some((_, i) => near(start + i)) &&
+              (item.kind === "zine" && spreads.length > 0 ? (
+                <Zine
+                  spreads={spreads}
+                  index={active ? index - start : 0}
+                  active={active}
+                  loadAll={revealed}
+                />
+              ) : (
+                <SlideMedia slide={slides[0]} active={active} playing={playing} />
+              ))}
+          </div>
+        );
+      })}
       {item.examples.length > 1 && (
         <>
           <button
@@ -86,15 +132,15 @@ function Screen({ item, index, step }: { item: MediaComponent; index: number; st
 }
 
 // The company pill, then the year printed straight onto the surface it sits on.
-// Keyed so it pops when the example changes. Clicking it opens the company's
-// row in the directory.
-function Label({ example, index }: { example: MediaExample; index: number }) {
+// Keyed so it pops when the piece of work changes, not at each page of a zine.
+// Clicking it opens the company's row in the directory.
+function Label({ example }: { example: MediaExample }) {
   const { bg, fg } = example.tag;
   return (
     <button
       type="button"
       className="media-label"
-      key={index}
+      key={example.piece}
       aria-label={`${example.name} in the directory`}
       onClick={() => showLaunch(example.id)}
     >
@@ -109,14 +155,14 @@ function Label({ example, index }: { example: MediaExample; index: number }) {
 // The frame each kind of work sits in. Video and site are the Figma frames
 // (assets/frames); the polaroid is a white card with the label on its chin;
 // the zine and merch stand on their own, labelled by a plate.
-function Frame({ item, index, step }: { item: MediaComponent; index: number; step: (by: 1 | -1) => void }) {
-  const label = <Label example={item.examples[index]} index={index} />;
+function Frame({ item, index, playing, step }: ScreenProps) {
+  const label = <Label example={item.examples[index]} />;
   const art = item.kind === "video" ? videoFrame : item.kind === "site" ? siteFrame : null;
 
   if (item.kind === "polaroid") {
     return (
       <div className="media-frame media-frame-polaroid">
-        <Screen item={item} index={index} step={step} />
+        <Screen item={item} index={index} playing={playing} step={step} />
         <div className="media-tags">{label}</div>
       </div>
     );
@@ -125,7 +171,7 @@ function Frame({ item, index, step }: { item: MediaComponent; index: number; ste
     return (
       <div className={`media-frame media-frame-${item.kind}`}>
         <img className="media-frame-art" src={art} alt="" draggable={false} />
-        <Screen item={item} index={index} step={step} />
+        <Screen item={item} index={index} playing={playing} step={step} />
         <div className="media-tags">{label}</div>
       </div>
     );
@@ -134,7 +180,7 @@ function Frame({ item, index, step }: { item: MediaComponent; index: number; ste
     <>
       <div className="media-plate">{label}</div>
       <div className={`media-frame media-frame-${item.kind}`}>
-        <Screen item={item} index={index} step={step} />
+        <Screen item={item} index={index} playing={playing} step={step} />
       </div>
     </>
   );
@@ -212,9 +258,10 @@ function MediaCard({
 }) {
   const [hovered, setHovered] = useState(false);
   const [z, setZ] = useState(item.z);
-  const [index, step] = useCycle(item.examples.length, item.durationMs, item.offsetMs, autoplay && !hovered);
   const { hitRef, targetRef } = useFollow<HTMLDivElement, HTMLDivElement>(0.5);
   const figureRef = useRef<HTMLElement>(null);
+  const playing = useInView(figureRef) && autoplay;
+  const [index, step] = useCycle(item.examples.length, item.durationMs, item.offsetMs, playing && !hovered);
   const floatRef = useRef<HTMLDivElement>(null);
   useHoverFloat(floatRef, hovered, order);
   const example = item.examples[index];
@@ -266,7 +313,7 @@ function MediaCard({
           {/* Still until hovered with a mouse, then a slight bob (useHoverFloat). */}
           <div className="media-float" ref={floatRef}>
             <div className="media-card-inner" ref={targetRef}>
-              <Frame item={item} index={index} step={step} />
+              <Frame item={item} index={index} playing={playing} step={step} />
             </div>
           </div>
         </div>
@@ -287,14 +334,21 @@ function useCanDrag() {
   return can;
 }
 
-export function MediaShowcase() {
+export function MediaShowcase({ items }: { items: MediaComponent[] }) {
   const revealed = useIntroRevealed();
   const reduced = useReducedMotion();
   const draggable = useCanDrag() && revealed && MEDIA_DRAGGABLE;
   return (
     <div className="media-stage">
-      {mediaShowcase.map((item, order) => (
-        <MediaCard key={`${item.kind}-${order}`} item={item} order={order} autoplay={revealed && !reduced} draggable={draggable} />
+      {/* Keyed by its examples, so a change in the Studio starts the card over. */}
+      {items.map((item, order) => (
+        <MediaCard
+          key={[order, ...item.examples.map(({ key }) => key)].join()}
+          item={item}
+          order={order}
+          autoplay={revealed && !reduced}
+          draggable={draggable}
+        />
       ))}
     </div>
   );

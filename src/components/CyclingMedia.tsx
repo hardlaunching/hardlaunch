@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
+import { flushSync, preload } from "react-dom";
 import { gridThumbnails, mainThumbnail, sideThumbnails, type Slide, type TagColors, type Thumbnail } from "../data/content";
 import { useIntroRevealed } from "../lib/intro";
 import { useFollow } from "../lib/useFollow";
@@ -38,29 +38,35 @@ function useAutoAdvance(item: Thumbnail, index: number, enabled: boolean, onInde
   }, [item.name, item.durationMs, index, length, enabled]);
 }
 
-export function SlideMedia({ slide, active }: { slide: Slide; active: boolean }) {
+// A video starts over each time its slide comes up, and runs only while `playing`.
+export function SlideMedia({ slide, active, playing = true }: { slide: Slide; active: boolean; playing?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    if (active && videoRef.current) videoRef.current.currentTime = 0;
+  }, [active]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (active) {
-      video.currentTime = 0;
-      video.play().catch(() => {});
-    } else {
-      video.pause();
-    }
-  }, [active]);
+    if (active && playing) video.play().catch(() => {});
+    else video.pause();
+  }, [active, playing]);
 
+  // The one showing is fetched ahead of the rest of the page; a video's still
+  // stands in for it until it plays.
+  const fetchPriority = active ? "high" : "low";
   if (slide.kind === "image") {
-    return <img className="slide-media" src={slide.src} alt={slide.caption} />;
+    return <img className="slide-media" src={slide.src} alt={slide.caption} fetchPriority={fetchPriority} />;
   }
   if (slide.kind === "video") {
+    if (slide.poster && active) preload(slide.poster, { as: "image", fetchPriority });
     return (
       <video
         ref={videoRef}
         className="slide-media slide-video"
         src={slide.src}
+        poster={slide.poster}
         muted
         loop
         playsInline

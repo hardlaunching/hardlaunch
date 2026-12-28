@@ -15,6 +15,15 @@
 export declare const internalGroqTypeReferenceTo: unique symbol;
 
 // Source: schema.json
+export type Optimized = {
+  source?: string;
+  width?: number;
+  height?: number;
+  clip?: Clip;
+  full?: Full;
+  still?: Still;
+};
+
 export type SanityFileAssetReference = {
   _ref: string;
   _type: "reference";
@@ -22,11 +31,91 @@ export type SanityFileAssetReference = {
   [internalGroqTypeReferenceTo]?: "sanity.fileAsset";
 };
 
+export type Clip = {
+  asset?: SanityFileAssetReference;
+  media?: unknown; // Unable to locate the referenced type "clip.media" in schema
+  _type: "file";
+};
+
+export type Full = {
+  asset?: SanityFileAssetReference;
+  media?: unknown; // Unable to locate the referenced type "full.media" in schema
+  _type: "file";
+};
+
 export type SanityImageAssetReference = {
   _ref: string;
   _type: "reference";
   _weak?: boolean;
   [internalGroqTypeReferenceTo]?: "sanity.imageAsset";
+};
+
+export type Still = {
+  asset?: SanityImageAssetReference;
+  media?: unknown; // Unable to locate the referenced type "still.media" in schema
+  hotspot?: SanityImageHotspot;
+  crop?: SanityImageCrop;
+  _type: "image";
+};
+
+export type Teammate = {
+  _type: "teammate";
+  name?: string;
+  hidden?: boolean;
+  avatar?: {
+    asset?: SanityImageAssetReference;
+    media?: unknown;
+    hotspot?: SanityImageHotspot;
+    crop?: SanityImageCrop;
+    _type: "image";
+  };
+  roles?: Array<string>;
+  bio?: string;
+  likes?: Array<string>;
+  tint?: string;
+  pastel?: string;
+  photo?: string;
+};
+
+export type TaglineAsset = {
+  _type: "taglineAsset";
+  image?: {
+    asset?: SanityImageAssetReference;
+    media?: unknown;
+    hotspot?: SanityImageHotspot;
+    crop?: SanityImageCrop;
+    _type: "image";
+  };
+  word?: "videos" | "design" | "sites" | "events" | "marketing";
+  kind?: "video" | "zine" | "site" | "merch" | "polaroid" | "image";
+  caption?: string;
+};
+
+export type ProjectReference = {
+  _ref: string;
+  _type: "reference";
+  _weak?: boolean;
+  [internalGroqTypeReferenceTo]?: "project";
+};
+
+export type ShowcasePiece = {
+  _type: "showcasePiece";
+  project?: ProjectReference;
+  piece?: string;
+};
+
+export type MediaZine = {
+  _type: "mediaZine";
+  kind?: string;
+  pages?: Array<{
+    asset?: SanityImageAssetReference;
+    media?: unknown;
+    hotspot?: SanityImageHotspot;
+    crop?: SanityImageCrop;
+    _type: "image";
+    _key: string;
+  }>;
+  caption?: string;
 };
 
 export type MediaVideo = {
@@ -44,6 +133,7 @@ export type MediaVideo = {
     crop?: SanityImageCrop;
     _type: "image";
   };
+  optimized?: Optimized;
   caption?: string;
 };
 
@@ -71,6 +161,22 @@ export type Project = {
   slug?: Slug;
   year?: string;
   featured?: boolean;
+  launchDate?: string;
+  logo?: {
+    asset?: SanityImageAssetReference;
+    media?: unknown;
+    hotspot?: SanityImageHotspot;
+    crop?: SanityImageCrop;
+    _type: "image";
+  };
+  logoWidth?: number;
+  color?: string;
+  industry?: string;
+  founder?: string;
+  blurb?: string;
+  backers?: Array<string>;
+  launchUrl?: string;
+  website?: string;
   palette?: {
     background?: string;
     foreground?: string;
@@ -83,6 +189,9 @@ export type Project = {
     | ({
         _key: string;
       } & MediaVideo)
+    | ({
+        _key: string;
+      } & MediaZine)
   >;
 };
 
@@ -108,6 +217,60 @@ export type Slug = {
   source?: string;
 };
 
+export type LandingPage = {
+  _id: string;
+  _type: "landingPage";
+  _createdAt: string;
+  _updatedAt: string;
+  _rev: string;
+  site?: Array<
+    {
+      _key: string;
+    } & ShowcasePiece
+  >;
+  video?: Array<
+    {
+      _key: string;
+    } & ShowcasePiece
+  >;
+  zine?: Array<
+    {
+      _key: string;
+    } & ShowcasePiece
+  >;
+  polaroid?: Array<
+    {
+      _key: string;
+    } & ShowcasePiece
+  >;
+  video2?: Array<
+    {
+      _key: string;
+    } & ShowcasePiece
+  >;
+  taglineAssets?: Array<
+    {
+      _key: string;
+    } & TaglineAsset
+  >;
+};
+
+export type PostReference = {
+  _ref: string;
+  _type: "reference";
+  _weak?: boolean;
+  [internalGroqTypeReferenceTo]?: "post";
+};
+
+export type BlogPage = {
+  _id: string;
+  _type: "blogPage";
+  _createdAt: string;
+  _updatedAt: string;
+  _rev: string;
+  spotlight?: PostReference;
+};
+
 export type Post = {
   _id: string;
   _type: "post";
@@ -117,6 +280,15 @@ export type Post = {
   title?: string;
   slug?: Slug;
   dek?: string;
+  cover?: {
+    asset?: SanityImageAssetReference;
+    media?: unknown;
+    hotspot?: SanityImageHotspot;
+    crop?: SanityImageCrop;
+    alt?: string;
+    caption?: string;
+    _type: "image";
+  };
   category?: "Essay" | "Case study" | "Playbook" | "News";
   publishedAt?: string;
   author?: string;
@@ -139,6 +311,19 @@ export type Post = {
     _type: "block";
     _key: string;
   }>;
+};
+
+export type AboutPage = {
+  _id: string;
+  _type: "aboutPage";
+  _createdAt: string;
+  _updatedAt: string;
+  _rev: string;
+  team?: Array<
+    {
+      _key: string;
+    } & Teammate
+  >;
 };
 
 export type SanityReleaseMetadata = {
@@ -277,15 +462,28 @@ export type Geopoint = {
 };
 
 export type AllSanitySchemaTypes =
+  | Optimized
   | SanityFileAssetReference
+  | Clip
+  | Full
   | SanityImageAssetReference
+  | Still
+  | Teammate
+  | TaglineAsset
+  | ProjectReference
+  | ShowcasePiece
+  | MediaZine
   | MediaVideo
   | MediaImage
   | Project
   | SanityImageCrop
   | SanityImageHotspot
   | Slug
+  | LandingPage
+  | PostReference
+  | BlogPage
   | Post
+  | AboutPage
   | SanityReleaseMetadata
   | SystemRelease
   | SanityImagePaletteSwatch
@@ -299,17 +497,31 @@ export type AllSanitySchemaTypes =
 
 // Source: ../hard-launch/src/sanity/queries.ts
 // Variable: POSTS_QUERY
-// Query: *[_type == "post" && defined(slug.current)] | order(publishedAt desc) {    _id,    title,    "slug": slug.current,    dek,    category,    publishedAt,    author,    readingMinutes  }
+// Query: *[_type == "post" && defined(slug.current)] | order(publishedAt desc) {    _id,    title,    "slug": slug.current,    dek,    cover,    category,    publishedAt,    author,    readingMinutes  }
 export type POSTS_QUERY_RESULT = Array<{
   _id: string;
   title: string | null;
   slug: string;
   dek: string | null;
+  cover: {
+    asset?: SanityImageAssetReference;
+    media?: unknown;
+    hotspot?: SanityImageHotspot;
+    crop?: SanityImageCrop;
+    alt?: string;
+    caption?: string;
+    _type: "image";
+  } | null;
   category: "Case study" | "Essay" | "News" | "Playbook" | null;
   publishedAt: string | null;
   author: string | null;
   readingMinutes: number | null;
 }>;
+
+// Source: ../hard-launch/src/sanity/queries.ts
+// Variable: SPOTLIGHT_QUERY
+// Query: *[_id == "blogPage"][0].spotlight._ref
+export type SPOTLIGHT_QUERY_RESULT = string | null;
 
 // Source: ../hard-launch/src/sanity/queries.ts
 // Variable: POST_SLUGS_QUERY
@@ -318,12 +530,21 @@ export type POST_SLUGS_QUERY_RESULT = Array<string>;
 
 // Source: ../hard-launch/src/sanity/queries.ts
 // Variable: POST_QUERY
-// Query: *[_type == "post" && slug.current == $slug][0] {    _id,    title,    "slug": slug.current,    dek,    category,    publishedAt,    author,    readingMinutes,    body,    "next": *[_type == "post" && defined(slug.current) && slug.current != $slug]      | order(publishedAt desc)[0] {        title,        "slug": slug.current      }  }
+// Query: *[_type == "post" && slug.current == $slug][0] {    _id,    title,    "slug": slug.current,    dek,    cover,    category,    publishedAt,    author,    readingMinutes,    body,    "next": *[_type == "post" && defined(slug.current) && slug.current != $slug]      | order(publishedAt desc)[0] {        title,        "slug": slug.current      }  }
 export type POST_QUERY_RESULT = {
   _id: string;
   title: string | null;
   slug: string | null;
   dek: string | null;
+  cover: {
+    asset?: SanityImageAssetReference;
+    media?: unknown;
+    hotspot?: SanityImageHotspot;
+    crop?: SanityImageCrop;
+    alt?: string;
+    caption?: string;
+    _type: "image";
+  } | null;
   category: "Case study" | "Essay" | "News" | "Playbook" | null;
   publishedAt: string | null;
   author: string | null;
@@ -353,23 +574,501 @@ export type POST_QUERY_RESULT = {
 } | null;
 
 // Source: ../hard-launch/src/sanity/queries.ts
-// Variable: PROJECTS_QUERY
-// Query: *[_type == "project" && featured == true] | order(year desc, name asc) {    _id,    name,    "slug": slug.current,    year,    palette,    media[]{      _key,      _type,      kind,      caption,      image,      poster,      "videoUrl": video.asset->url    }  }
-export type PROJECTS_QUERY_RESULT = Array<{
-  _id: string;
-  name: string | null;
-  slug: string | null;
-  year: string | null;
-  palette: {
-    background?: string;
-    foreground?: string;
-    border?: string;
+// Variable: SHOWCASE_QUERY
+// Query: {  "chosen": *[_id == "landingPage"][0]{    "site": site[]{  "company": project->{  "id": slug.current,  name,  year,  color,  palette},  "work": project->media[_key == ^.piece][0]{  _key,  _type,  kind,  caption,  image,  pages,  poster,    "videoUrl": video.asset->url,  "light": select(optimized.source == video.asset._ref => optimized{    width,    height,    "clipUrl": clip.asset->url,    "fullUrl": full.asset->url,    still  })}},    "video": video[]{  "company": project->{  "id": slug.current,  name,  year,  color,  palette},  "work": project->media[_key == ^.piece][0]{  _key,  _type,  kind,  caption,  image,  pages,  poster,    "videoUrl": video.asset->url,  "light": select(optimized.source == video.asset._ref => optimized{    width,    height,    "clipUrl": clip.asset->url,    "fullUrl": full.asset->url,    still  })}},    "zine": zine[]{  "company": project->{  "id": slug.current,  name,  year,  color,  palette},  "work": project->media[_key == ^.piece][0]{  _key,  _type,  kind,  caption,  image,  pages,  poster,    "videoUrl": video.asset->url,  "light": select(optimized.source == video.asset._ref => optimized{    width,    height,    "clipUrl": clip.asset->url,    "fullUrl": full.asset->url,    still  })}},    "polaroid": polaroid[]{  "company": project->{  "id": slug.current,  name,  year,  color,  palette},  "work": project->media[_key == ^.piece][0]{  _key,  _type,  kind,  caption,  image,  pages,  poster,    "videoUrl": video.asset->url,  "light": select(optimized.source == video.asset._ref => optimized{    width,    height,    "clipUrl": clip.asset->url,    "fullUrl": full.asset->url,    still  })}},    "video2": video2[]{  "company": project->{  "id": slug.current,  name,  year,  color,  palette},  "work": project->media[_key == ^.piece][0]{  _key,  _type,  kind,  caption,  image,  pages,  poster,    "videoUrl": video.asset->url,  "light": select(optimized.source == video.asset._ref => optimized{    width,    height,    "clipUrl": clip.asset->url,    "fullUrl": full.asset->url,    still  })}}  },  "featured": *[_type == "project" && featured == true && defined(slug.current)] | order(launchDate desc, name asc) {      "id": slug.current,  name,  year,  color,  palette,    "media": media[defined(kind)]{  _key,  _type,  kind,  caption,  image,  pages,  poster,    "videoUrl": video.asset->url,  "light": select(optimized.source == video.asset._ref => optimized{    width,    height,    "clipUrl": clip.asset->url,    "fullUrl": full.asset->url,    still  })}  }}
+export type SHOWCASE_QUERY_RESULT = {
+  chosen:
+    | {
+        site: null;
+        video: null;
+        zine: null;
+        polaroid: null;
+        video2: null;
+      }
+    | {
+        site: Array<{
+          company: {
+            id: string | null;
+            name: string | null;
+            year: string | null;
+            color: string | null;
+            palette: {
+              background?: string;
+              foreground?: string;
+              border?: string;
+            } | null;
+          } | null;
+          work:
+            | {
+                _key: string;
+                _type: "mediaImage";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  alt?: string;
+                  _type: "image";
+                } | null;
+                pages: null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | {
+                _key: string;
+                _type: "mediaVideo";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: null;
+                pages: null;
+                poster: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                } | null;
+                videoUrl: string | null;
+                light: {
+                  width: number | null;
+                  height: number | null;
+                  clipUrl: string | null;
+                  fullUrl: string | null;
+                  still: Still | null;
+                } | null;
+              }
+            | {
+                _key: string;
+                _type: "mediaZine";
+                kind: string | null;
+                caption: string | null;
+                image: null;
+                pages: Array<{
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                  _key: string;
+                }> | null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | null;
+        }> | null;
+        video: Array<{
+          company: {
+            id: string | null;
+            name: string | null;
+            year: string | null;
+            color: string | null;
+            palette: {
+              background?: string;
+              foreground?: string;
+              border?: string;
+            } | null;
+          } | null;
+          work:
+            | {
+                _key: string;
+                _type: "mediaImage";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  alt?: string;
+                  _type: "image";
+                } | null;
+                pages: null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | {
+                _key: string;
+                _type: "mediaVideo";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: null;
+                pages: null;
+                poster: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                } | null;
+                videoUrl: string | null;
+                light: {
+                  width: number | null;
+                  height: number | null;
+                  clipUrl: string | null;
+                  fullUrl: string | null;
+                  still: Still | null;
+                } | null;
+              }
+            | {
+                _key: string;
+                _type: "mediaZine";
+                kind: string | null;
+                caption: string | null;
+                image: null;
+                pages: Array<{
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                  _key: string;
+                }> | null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | null;
+        }> | null;
+        zine: Array<{
+          company: {
+            id: string | null;
+            name: string | null;
+            year: string | null;
+            color: string | null;
+            palette: {
+              background?: string;
+              foreground?: string;
+              border?: string;
+            } | null;
+          } | null;
+          work:
+            | {
+                _key: string;
+                _type: "mediaImage";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  alt?: string;
+                  _type: "image";
+                } | null;
+                pages: null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | {
+                _key: string;
+                _type: "mediaVideo";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: null;
+                pages: null;
+                poster: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                } | null;
+                videoUrl: string | null;
+                light: {
+                  width: number | null;
+                  height: number | null;
+                  clipUrl: string | null;
+                  fullUrl: string | null;
+                  still: Still | null;
+                } | null;
+              }
+            | {
+                _key: string;
+                _type: "mediaZine";
+                kind: string | null;
+                caption: string | null;
+                image: null;
+                pages: Array<{
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                  _key: string;
+                }> | null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | null;
+        }> | null;
+        polaroid: Array<{
+          company: {
+            id: string | null;
+            name: string | null;
+            year: string | null;
+            color: string | null;
+            palette: {
+              background?: string;
+              foreground?: string;
+              border?: string;
+            } | null;
+          } | null;
+          work:
+            | {
+                _key: string;
+                _type: "mediaImage";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  alt?: string;
+                  _type: "image";
+                } | null;
+                pages: null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | {
+                _key: string;
+                _type: "mediaVideo";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: null;
+                pages: null;
+                poster: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                } | null;
+                videoUrl: string | null;
+                light: {
+                  width: number | null;
+                  height: number | null;
+                  clipUrl: string | null;
+                  fullUrl: string | null;
+                  still: Still | null;
+                } | null;
+              }
+            | {
+                _key: string;
+                _type: "mediaZine";
+                kind: string | null;
+                caption: string | null;
+                image: null;
+                pages: Array<{
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                  _key: string;
+                }> | null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | null;
+        }> | null;
+        video2: Array<{
+          company: {
+            id: string | null;
+            name: string | null;
+            year: string | null;
+            color: string | null;
+            palette: {
+              background?: string;
+              foreground?: string;
+              border?: string;
+            } | null;
+          } | null;
+          work:
+            | {
+                _key: string;
+                _type: "mediaImage";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  alt?: string;
+                  _type: "image";
+                } | null;
+                pages: null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | {
+                _key: string;
+                _type: "mediaVideo";
+                kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+                caption: string | null;
+                image: null;
+                pages: null;
+                poster: {
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                } | null;
+                videoUrl: string | null;
+                light: {
+                  width: number | null;
+                  height: number | null;
+                  clipUrl: string | null;
+                  fullUrl: string | null;
+                  still: Still | null;
+                } | null;
+              }
+            | {
+                _key: string;
+                _type: "mediaZine";
+                kind: string | null;
+                caption: string | null;
+                image: null;
+                pages: Array<{
+                  asset?: SanityImageAssetReference;
+                  media?: unknown;
+                  hotspot?: SanityImageHotspot;
+                  crop?: SanityImageCrop;
+                  _type: "image";
+                  _key: string;
+                }> | null;
+                poster: null;
+                videoUrl: null;
+                light: null;
+              }
+            | null;
+        }> | null;
+      }
+    | null;
+  featured: Array<{
+    id: string;
+    name: string | null;
+    year: string | null;
+    color: string | null;
+    palette: {
+      background?: string;
+      foreground?: string;
+      border?: string;
+    } | null;
+    media: Array<
+      | {
+          _key: string;
+          _type: "mediaImage";
+          kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+          caption: string | null;
+          image: {
+            asset?: SanityImageAssetReference;
+            media?: unknown;
+            hotspot?: SanityImageHotspot;
+            crop?: SanityImageCrop;
+            alt?: string;
+            _type: "image";
+          } | null;
+          pages: null;
+          poster: null;
+          videoUrl: null;
+          light: null;
+        }
+      | {
+          _key: string;
+          _type: "mediaVideo";
+          kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
+          caption: string | null;
+          image: null;
+          pages: null;
+          poster: {
+            asset?: SanityImageAssetReference;
+            media?: unknown;
+            hotspot?: SanityImageHotspot;
+            crop?: SanityImageCrop;
+            _type: "image";
+          } | null;
+          videoUrl: string | null;
+          light: {
+            width: number | null;
+            height: number | null;
+            clipUrl: string | null;
+            fullUrl: string | null;
+            still: Still | null;
+          } | null;
+        }
+      | {
+          _key: string;
+          _type: "mediaZine";
+          kind: string | null;
+          caption: string | null;
+          image: null;
+          pages: Array<{
+            asset?: SanityImageAssetReference;
+            media?: unknown;
+            hotspot?: SanityImageHotspot;
+            crop?: SanityImageCrop;
+            _type: "image";
+            _key: string;
+          }> | null;
+          poster: null;
+          videoUrl: null;
+          light: null;
+        }
+    > | null;
+  }>;
+};
+
+// Source: ../hard-launch/src/sanity/queries.ts
+// Variable: TAGLINE_ASSETS_QUERY
+// Query: *[_id == "landingPage"][0].taglineAssets[defined(image.asset) && defined(word) && defined(kind)] {    _key,    word,    kind,    caption,    image  }
+export type TAGLINE_ASSETS_QUERY_RESULT = Array<{
+  _key: string;
+  word: "design" | "events" | "marketing" | "sites" | "videos" | null;
+  kind: "image" | "merch" | "polaroid" | "site" | "video" | "zine" | null;
+  caption: string | null;
+  image: {
+    asset?: SanityImageAssetReference;
+    media?: unknown;
+    hotspot?: SanityImageHotspot;
+    crop?: SanityImageCrop;
+    _type: "image";
   } | null;
+}> | null;
+
+// Source: ../hard-launch/src/sanity/queries.ts
+// Variable: LAUNCHES_QUERY
+// Query: *[_type == "project" && defined(slug.current) && defined(launchDate) && defined(logo.asset)]    | order(launchDate desc, name asc) {    "id": slug.current,    name,    launchDate,    color,    logoWidth,    "logoUrl": logo.asset->url,    "logoRatio": logo.asset->metadata.dimensions.aspectRatio,    industry,    founder,    blurb,    backers,    launchUrl,    website,    media[]{      _type,      caption,      image,      pages,        "videoUrl": video.asset->url,  "light": select(optimized.source == video.asset._ref => optimized{    width,    height,    "clipUrl": clip.asset->url,    "fullUrl": full.asset->url,    still  })    }  }
+export type LAUNCHES_QUERY_RESULT = Array<{
+  id: string;
+  name: string | null;
+  launchDate: string;
+  color: string | null;
+  logoWidth: number | null;
+  logoUrl: string | null;
+  logoRatio: number | null;
+  industry: string | null;
+  founder: string | null;
+  blurb: string | null;
+  backers: Array<string> | null;
+  launchUrl: string | null;
+  website: string | null;
   media: Array<
     | {
-        _key: string;
         _type: "mediaImage";
-        kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
         caption: string | null;
         image: {
           asset?: SanityImageAssetReference;
@@ -379,34 +1078,74 @@ export type PROJECTS_QUERY_RESULT = Array<{
           alt?: string;
           _type: "image";
         } | null;
-        poster: null;
+        pages: null;
         videoUrl: null;
+        light: null;
       }
     | {
-        _key: string;
         _type: "mediaVideo";
-        kind: "merch" | "polaroid" | "site" | "video" | "zine" | null;
         caption: string | null;
         image: null;
-        poster: {
+        pages: null;
+        videoUrl: string | null;
+        light: {
+          width: number | null;
+          height: number | null;
+          clipUrl: string | null;
+          fullUrl: string | null;
+          still: Still | null;
+        } | null;
+      }
+    | {
+        _type: "mediaZine";
+        caption: string | null;
+        image: null;
+        pages: Array<{
           asset?: SanityImageAssetReference;
           media?: unknown;
           hotspot?: SanityImageHotspot;
           crop?: SanityImageCrop;
           _type: "image";
-        } | null;
-        videoUrl: string | null;
+          _key: string;
+        }> | null;
+        videoUrl: null;
+        light: null;
       }
   > | null;
 }>;
 
+// Source: ../hard-launch/src/sanity/queries.ts
+// Variable: TEAM_QUERY
+// Query: *[_id == "aboutPage"][0].team[defined(name) && hidden != true] {    _key,    name,    avatar,    roles,    bio,    likes,    tint,    pastel,    photo  }
+export type TEAM_QUERY_RESULT = Array<{
+  _key: string;
+  name: string | null;
+  avatar: {
+    asset?: SanityImageAssetReference;
+    media?: unknown;
+    hotspot?: SanityImageHotspot;
+    crop?: SanityImageCrop;
+    _type: "image";
+  } | null;
+  roles: Array<string> | null;
+  bio: string | null;
+  likes: Array<string> | null;
+  tint: string | null;
+  pastel: string | null;
+  photo: string | null;
+}> | null;
+
 // Query TypeMap
 declare global {
   interface SanityQueries {
-    '\n  *[_type == "post" && defined(slug.current)] | order(publishedAt desc) {\n    _id,\n    title,\n    "slug": slug.current,\n    dek,\n    category,\n    publishedAt,\n    author,\n    readingMinutes\n  }\n': POSTS_QUERY_RESULT;
+    '\n  *[_type == "post" && defined(slug.current)] | order(publishedAt desc) {\n    _id,\n    title,\n    "slug": slug.current,\n    dek,\n    cover,\n    category,\n    publishedAt,\n    author,\n    readingMinutes\n  }\n': POSTS_QUERY_RESULT;
+    '\n  *[_id == "blogPage"][0].spotlight._ref\n': SPOTLIGHT_QUERY_RESULT;
     '\n  *[_type == "post" && defined(slug.current)].slug.current\n': POST_SLUGS_QUERY_RESULT;
-    '\n  *[_type == "post" && slug.current == $slug][0] {\n    _id,\n    title,\n    "slug": slug.current,\n    dek,\n    category,\n    publishedAt,\n    author,\n    readingMinutes,\n    body,\n    "next": *[_type == "post" && defined(slug.current) && slug.current != $slug]\n      | order(publishedAt desc)[0] {\n        title,\n        "slug": slug.current\n      }\n  }\n': POST_QUERY_RESULT;
-    '\n  *[_type == "project" && featured == true] | order(year desc, name asc) {\n    _id,\n    name,\n    "slug": slug.current,\n    year,\n    palette,\n    media[]{\n      _key,\n      _type,\n      kind,\n      caption,\n      image,\n      poster,\n      "videoUrl": video.asset->url\n    }\n  }\n': PROJECTS_QUERY_RESULT;
+    '\n  *[_type == "post" && slug.current == $slug][0] {\n    _id,\n    title,\n    "slug": slug.current,\n    dek,\n    cover,\n    category,\n    publishedAt,\n    author,\n    readingMinutes,\n    body,\n    "next": *[_type == "post" && defined(slug.current) && slug.current != $slug]\n      | order(publishedAt desc)[0] {\n        title,\n        "slug": slug.current\n      }\n  }\n': POST_QUERY_RESULT;
+    '{\n  "chosen": *[_id == "landingPage"][0]{\n    "site": site[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "video": video[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "zine": zine[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "polaroid": polaroid[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n},\n    "video2": video2[]{\n  "company": project->{\n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n},\n  "work": project->media[_key == ^.piece][0]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n}\n  },\n  "featured": *[_type == "project" && featured == true && defined(slug.current)] | order(launchDate desc, name asc) {\n    \n  "id": slug.current,\n  name,\n  year,\n  color,\n  palette\n,\n    "media": media[defined(kind)]{\n  _key,\n  _type,\n  kind,\n  caption,\n  image,\n  pages,\n  poster,\n  \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n}\n  }\n}': SHOWCASE_QUERY_RESULT;
+    '\n  *[_id == "landingPage"][0].taglineAssets[defined(image.asset) && defined(word) && defined(kind)] {\n    _key,\n    word,\n    kind,\n    caption,\n    image\n  }\n': TAGLINE_ASSETS_QUERY_RESULT;
+    '\n  *[_type == "project" && defined(slug.current) && defined(launchDate) && defined(logo.asset)]\n    | order(launchDate desc, name asc) {\n    "id": slug.current,\n    name,\n    launchDate,\n    color,\n    logoWidth,\n    "logoUrl": logo.asset->url,\n    "logoRatio": logo.asset->metadata.dimensions.aspectRatio,\n    industry,\n    founder,\n    blurb,\n    backers,\n    launchUrl,\n    website,\n    media[]{\n      _type,\n      caption,\n      image,\n      pages,\n      \n  "videoUrl": video.asset->url,\n  "light": select(optimized.source == video.asset._ref => optimized{\n    width,\n    height,\n    "clipUrl": clip.asset->url,\n    "fullUrl": full.asset->url,\n    still\n  })\n\n    }\n  }\n': LAUNCHES_QUERY_RESULT;
+    '\n  *[_id == "aboutPage"][0].team[defined(name) && hidden != true] {\n    _key,\n    name,\n    avatar,\n    roles,\n    bio,\n    likes,\n    tint,\n    pastel,\n    photo\n  }\n': TEAM_QUERY_RESULT;
   }
 }
 // Lets @sanity/client releases that predate the global registry read it too

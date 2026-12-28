@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { SITE_OPEN_GRAPH, SITE_TWITTER } from "../../../lib/meta";
 import { sanityFetch } from "../../../sanity/live";
+import { toPostCover } from "../../../sanity/postCover";
 import { POST_QUERY, POST_SLUGS_QUERY } from "../../../sanity/queries";
 import { BlogPost } from "../../../views/Blog";
+import { Missing } from "../../../views/Missing";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -25,7 +26,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const { data: post } = await sanityFetch({ query: POST_QUERY, params: { slug }, stega: false });
-  if (!post) return {};
+  if (!post) return { title: "Page not found" };
   return {
     title: post.title ?? undefined,
     description: post.dek ?? undefined,
@@ -52,6 +53,6 @@ export default async function Post({ params }: Props) {
     // is turned on with SANITY_API_READ_TOKEN.
     stega: false,
   });
-  if (!post) notFound();
-  return <BlogPost post={post} />;
+  if (!post) return <Missing />;
+  return <BlogPost post={{ ...post, cover: toPostCover(post.cover) }} />;
 }

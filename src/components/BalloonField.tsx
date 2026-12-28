@@ -284,7 +284,7 @@ export function BalloonField({ logoRef }: Props) {
     // Where a balloon that has flown off the top goes back to: under the clouds.
     // --clouds-solid is in rem (10 design px), so this never changes with the size.
     const cloudsSolid = (parseFloat(getComputedStyle(hero).getPropertyValue("--clouds-solid")) || 58.9) * 10;
-    const spawnY = cloudsSolid + RESPAWN_DEPTH;
+    const horizon = () => cloudsSolid;
     // Where the clouds start to fade in, from clear.
     const cloudsTop = (parseFloat(getComputedStyle(hero).getPropertyValue("--clouds-top")) || 20) * 10;
     const scale = balloonScale();
@@ -441,7 +441,8 @@ export function BalloonField({ logoRef }: Props) {
       world.render();
       if (escaping) {
         world.afloat = phone ? 0 : tuning.current.sky.count;
-        world.recycle(EXIT_MARGIN, cloudsSolid, spawnY);
+        const from = horizon();
+        world.recycle(EXIT_MARGIN, from, from + RESPAWN_DEPTH);
       }
       raf = requestAnimationFrame(frame);
     };
@@ -582,15 +583,16 @@ export function BalloonField({ logoRef }: Props) {
       // down to just under the clouds' solid white.
       const lanes = afloat.map((_, k) => k).sort(() => Math.random() - 0.5);
       const highest = cloudsTop * 0.25;
-      const lowest = cloudsSolid + RESPAWN_DEPTH;
+      const solid = horizon();
+      const lowest = solid + RESPAWN_DEPTH;
       afloat.forEach((b, k) => {
         const lane = world.width / count;
         b.x = Math.min(Math.max(lane * (lanes[k] + 0.25 + Math.random() * 0.5), b.r), world.width - b.r);
         b.y = highest + ((lowest - highest) * (k + Math.random() * 0.6)) / count;
         b.rot = Math.sin(b.phase * 3) * 14;
-        const under = b.y - Math.max(b.w, b.h) / 2 > cloudsSolid;
+        const under = b.y - Math.max(b.w, b.h) / 2 > solid;
         b.hidden = under;
-        b.surface = under ? cloudsSolid : undefined;
+        b.surface = under ? solid : undefined;
         b.el.style.visibility = "";
         b.el.animate({ opacity: [0, 1] }, { duration: WAITING_FADE, easing: "ease-out" });
         world.escape(b, 0, undefined, undefined, true);

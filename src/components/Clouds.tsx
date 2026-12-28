@@ -1,17 +1,27 @@
 "use client";
 
 import { type RefObject, useEffect, useRef } from "react";
+import { introCloudColor } from "../lib/intro";
 import { getRiso, subscribeRiso } from "../lib/riso";
+import { WAVES, waveAt } from "../lib/skyMotion";
 
 // The clouds are soft, so they're drawn at half size and stretched by the browser.
 const RESOLUTION = 0.5;
 // Halftone dots are crisp, so with the riso look on the canvas is drawn at the
 // screen's own pixel density, up to this.
-const RISO_RESOLUTION = 2;
+export const RISO_RESOLUTION = 2;
 // How fast the clouds drift and churn. 1 is a gentle but visible drift.
 const SPEED = 2;
+// The least time between frames, in ms: 60 a second at most, since on a 120 Hz
+// screen twice that would be twice the work for a drift this slow. A little
+// under 1000 / 60, so a 60 Hz screen never skips one.
+const MIN_FRAME = 14;
 // With `light` (the footer), how bright the shafts of light under the clouds get at their brightest.
 const RAYS = 0.6;
+// How strongly the edges of the sky's clouds split into pastel pink, yellow and
+// green. 0 leaves them plain white, 1 is full pastel. It fades in with the
+// page-load intro (lib/intro.ts).
+const FRINGE = 0.45;
 // The front cloud bank (`front`, the "media" layout's bottom edge) is printed
 // more heavily than the sky: FRONT_INK is how fully it turns into dots (the
 // sky uses the riso panel's halftone, 0.55), FRONT_CRISP how much sharper
@@ -34,7 +44,7 @@ const MARK_PAD = 48;
 // How far the wisps stream off the mark to the left, as a share of its box's width.
 const MARK_TRAIL = 0.22;
 
-const VERTEX = `
+export const VERTEX = `
 attribute vec2 aPosition;
 void main() {
   gl_Position = vec4(aPosition, 0.0, 1.0);
@@ -53,6 +63,7 @@ const float FRONT_SPREAD = ${FRONT_SPREAD.toFixed(3)};
 const float FRONT_SPEED = ${FRONT_SPEED.toFixed(3)};
 const float FRONT_SWELL = ${FRONT_SWELL.toFixed(3)};
 uniform float uRays;
+uniform float uFringe;
 uniform sampler2D uMarkTex;
 uniform vec4 uMark; // the mark texture's box: left, top, width, height, as fractions of the canvas
 uniform float uMarkOn;
@@ -105,6 +116,11 @@ float haze(float v, float n) {
   alpha *= smoothstep(0.0, 0.22, v);
   return clamp(max(alpha, smoothstep(0.82, 0.98, v)), 0.0, 1.0);
 }
+
+// The sky's fringe: pastels of the brand pink, yellow and green.
+const vec3 FRINGE_PINK = vec3(1.0, 0.66, 0.90);
+const vec3 FRINGE_YELLOW = vec3(1.0, 0.97, 0.62);
+const vec3 FRINGE_GREEN = vec3(0.77, 1.0, 0.70);
 
 #ifdef LIGHT
 // The site's accent pink (#FF98EC) and lime (#E6FF83). Light split into these
@@ -200,8 +216,20 @@ void main() {
     float lime = haze(v - shift, n);
     color.rgb = disperse(pink, alpha, lime);
     color.a = max(max(color.r, color.g), color.b);
-#else
+#elif defined(FRONT)
     color = vec4(alpha);
+#else
+    // Chromatic aberration: the rim of each billow, between clear sky and solid
+    // white, takes on pink, yellow or green. The hue is a broad, soft patch read
+    // at the same drifting, warped spot as the billow itself, so the color is
+    // carried along by the cloud instead of moving over it. The body stays white.
+    float hue = noise((q + 1.6 * warp + vec2(-t * 0.3, t * 0.2)) * 1.3 + 31.7);
+    vec3 fringe = mix(FRINGE_PINK, FRINGE_YELLOW, smoothstep(0.2, 0.5, hue));
+    fringe = mix(fringe, FRINGE_GREEN, smoothstep(0.5, 0.8, hue));
+    // Fades in as the cloud gets thick enough to hide most of the blue, which
+    // would otherwise turn the pink lavender and the yellow teal.
+    float rim = smoothstep(0.22, 0.62, alpha) * (1.0 - smoothstep(0.86, 1.0, alpha));
+    color = vec4(mix(vec3(1.0), fringe, rim * uFringe) * alpha, alpha);
 #endif
   }
 
@@ -305,15 +333,15 @@ void main() {
     float edge = 0.75 / (uCell * uPx) + uSoft * 0.25;
     float radius = mix(-edge, 0.7071 + edge, sqrt(ink));
     float paper = smoothstep(radius - edge, radius + edge, dist);
-    // The paper between the dots takes on the light's color (white, apart from
-    // the footer's violet and mint).
+    // The paper between the dots takes on the clouds' color: white, apart
+    // from the fringes and the footer's light.
     vec3 tint = color.a > 0.004 ? color.rgb / color.a : vec3(1.0);
     color = mix(color, vec4(tint * paper, paper), uHalftone);
   }
   gl_FragColor = color; // premultiplied
 }`;
 
-function compile(gl: WebGLRenderingContext, type: number, source: string) {
+export function compile(gl: WebGLRenderingContext, type: number, source: string) {
   const shader = gl.createShader(type);
   if (!shader) return null;
   gl.shaderSource(shader, source);
@@ -358,6 +386,7 @@ function setup(canvas: HTMLCanvasElement, light: boolean, front: boolean) {
   const soft = uniform("uSoft");
   const density = uniform("uDensity");
   const rays = uniform("uRays");
+  const fringe = uniform("uFringe");
   const markOn = uniform("uMarkOn");
   const markBox = uniform("uMark");
   let markTexture: WebGLTexture | null = null;
@@ -389,6 +418,10 @@ function setup(canvas: HTMLCanvasElement, light: boolean, front: boolean) {
     gl.uniform1f(soft, riso.softness);
     gl.uniform1f(density, riso.density);
     gl.uniform1f(rays, RAYS);
+    // Plain white under the about page's bands (Waves.tsx), which bring the
+    // color there: a tinted edge would muddy them and break their order.
+    const plain = Math.min(1, waveAt(WAVES - 1) * 2);
+    gl.uniform1f(fringe, FRINGE * introCloudColor() * (1 - plain));
     gl.uniform1f(markOn, mark && markTexture ? 1 : 0);
     if (mark) gl.uniform4f(markBox, mark[0], mark[1], mark[2], mark[3]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -460,11 +493,12 @@ export function Clouds({ light = false, markSrc, markBox, front = false, classNa
     let cloudTop = 0;
 
     const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      if (last && now - last < MIN_FRAME) return;
       // Long gaps (a hidden tab) shouldn't make the clouds jump.
       if (last) seconds += Math.min((now - last) / 1000, 0.1) * SPEED;
       last = now;
       draw(seconds, cloudTop);
-      raf = requestAnimationFrame(frame);
     };
     const start = () => {
       if (raf || reduced || !visible || !gl) return;
@@ -534,7 +568,8 @@ export function Clouds({ light = false, markSrc, markBox, front = false, classNa
         : 0;
     const unsubscribe = subscribeRiso(resize);
 
-    // Only animate while the hero is on screen.
+    // Only animate while the clouds themselves are on screen, or about to be.
+    // The canvas, not the layer: the sky's layer runs the length of the page.
     const visibility = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible) {
@@ -543,8 +578,8 @@ export function Clouds({ light = false, markSrc, markBox, front = false, classNa
         start();
       }
       else stop();
-    });
-    visibility.observe(layer);
+    }, { rootMargin: "20% 0px" });
+    visibility.observe(canvas);
 
     // If the browser drops the WebGL context, show the gradient until it's back.
     const onLost = (e: Event) => {

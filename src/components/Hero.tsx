@@ -1,24 +1,31 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import { Clouds } from "./Clouds";
-import { THUMBNAIL_LAYOUT } from "../data/content";
+import { THUMBNAIL_LAYOUT, type MediaComponent } from "../data/content";
+import type { TaglineAsset } from "../data/tagline";
+import { popHero } from "../lib/intro";
 import { GridThumbnails, HeroThumbnails } from "./CyclingMedia";
-import { MediaShowcase } from "./MediaShowcase";
+import { MEDIA_DRAGGABLE, MediaShowcase } from "./MediaShowcase";
 import { SkySlot } from "./Sky";
 import { Socials } from "./Socials";
-import { Tagline } from "./Tagline";
+import { Tagline, TaglineBelow } from "./Tagline";
 
-export function Hero() {
+export function Hero({ taglineAssets, showcase }: { taglineAssets: TaglineAsset[]; showcase: MediaComponent[] }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => (ref.current ? popHero(ref.current) : undefined), []);
   return (
-    <section id="top" className="hero">
+    <section id="top" className="hero" ref={ref}>
       <SkySlot />
-      <div className="hero-content">
-        <Socials />
-        {THUMBNAIL_LAYOUT !== "media" && <Tagline />}
-      </div>
+      <Socials hero />
+      {THUMBNAIL_LAYOUT !== "media" && (
+        <div className="hero-content">
+          <Tagline />
+        </div>
+      )}
       <div className="hero-grid" data-layout={THUMBNAIL_LAYOUT}>
         {THUMBNAIL_LAYOUT === "media" ? (
-          <MediaShowcase />
+          <MediaShowcase items={showcase} />
         ) : THUMBNAIL_LAYOUT === "feature" ? (
           <HeroThumbnails />
         ) : (
@@ -27,9 +34,10 @@ export function Hero() {
       </div>
       {THUMBNAIL_LAYOUT === "media" && (
         <>
-          <Tagline below />
+          <TaglineBelow assets={taglineAssets} />
           <Clouds front className="front-clouds" />
-          <Clouds front className="top-clouds" />
+          {/* Only ever seen round a card dragged up past it. */}
+          {MEDIA_DRAGGABLE && <Clouds front className="top-clouds" />}
         </>
       )}
     </section>

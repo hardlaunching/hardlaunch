@@ -44,9 +44,11 @@ export function settle(e: PointerEvent<HTMLElement>) {
   for (const prop of ["--tx", "--ty", "--rx", "--ry"]) el.style.removeProperty(prop);
 }
 
-export function Socials() {
+// Drawn twice, with CSS showing one: fixed to the bottom right of every page on
+// desktop (Shell.tsx), and `hero`, under the logo on the home page, on phones.
+export function Socials({ hero = false }: { hero?: boolean }) {
   return (
-    <nav className="socials" aria-label="Hard Launch on social media">
+    <nav className={`socials${hero ? " socials-hero" : ""}`} aria-label="Hard Launch on social media">
       {socials.map(({ name, label, href, icon, w, h }) => {
         const external = href.startsWith("http");
         return (

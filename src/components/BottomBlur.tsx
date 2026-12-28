@@ -7,10 +7,15 @@ import { useEffect, useRef } from "react";
 // bottom, where there's nothing left to scroll to.
 const FADE_OVER = 320;
 
+// With `waits` (the blog's list, whose filters start out at the bottom of the
+// screen), it's clear at the top of the page too, and builds up between these
+// scroll distances, in px, once the filters have moved up out of its way.
+const WAIT = { from: 140, to: 420 };
+
 // A fixed band across the bottom of the screen, the top blur (TopBlur.tsx)
 // turned upside down: what's still to come blurs under it, more toward the
 // bottom edge. Styled in styles.css (.bottom-blur).
-export function BottomBlur() {
+export function BottomBlur({ waits = false }: { waits?: boolean }) {
   const band = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -20,9 +25,12 @@ export function BottomBlur() {
     const apply = () => {
       frame = 0;
       const below = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
-      const t = Math.min(1, Math.max(0, below / FADE_OVER));
+      const built = waits ? (window.scrollY - WAIT.from) / (WAIT.to - WAIT.from) : 1;
+      const t = Math.min(1, Math.max(0, Math.min(built, below / FADE_OVER)));
       // Eased, and scaling the blur rather than the band's opacity, as at the top.
       el.style.setProperty("--strength", (t * t * (3 - 2 * t)).toFixed(3));
+      // A blur of nothing still costs four passes over the page every frame.
+      el.style.visibility = t > 0 ? "" : "hidden";
     };
     const request = () => {
       frame ||= requestAnimationFrame(apply);
@@ -39,7 +47,7 @@ export function BottomBlur() {
       window.removeEventListener("resize", request);
       resize.disconnect();
     };
-  }, []);
+  }, [waits]);
 
   return (
     <div className="bottom-blur" ref={band} aria-hidden="true">

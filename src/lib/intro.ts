@@ -21,9 +21,13 @@ export const INTRO = {
   // The white gradient rises from below, a little ahead of the logo.
   white: 1600,
   whiteDuration: 1500,
+  // It sets off plain white; the pastels along the clouds' edges fade in on the
+  // way up and are all there as it settles.
+  cloudColor: 1900,
+  cloudColorDuration: 1200,
   // 3. Tagline. Starts just before the logo lands so the page never waits on it.
   tagline: 2450,
-  socials: 2300, // just under the logo, so they come in before the tagline
+  socials: 2300, // and the sound toggle, a little before the tagline
   socialsStagger: 70,
   socialsDuration: 760,
   socialsBounceSwings: 2, // fewer, slower swings than the other pops
@@ -92,6 +96,10 @@ export const INTRO_BOOT_SCRIPT = `(function () {
   // switches off one or more rendering features ("Diagnostics" in styles.css).
   var off = (new URLSearchParams(location.search).get("off") || "").match(/[a-z]+/g) || [];
   off.forEach(function (name) { root.classList.add("off-" + name); });
+  // How high the clouds sit on this page, as Shell.tsx sets it from then on, so
+  // the white that stands in for them (SkySlot) is in its place from the start.
+  if (/^\\/(blog|about)\\/?$/.test(location.pathname)) root.dataset.sky = "waves";
+  else if (/^\\/blog\\//.test(location.pathname)) root.dataset.sky = "lifted";
   if (location.pathname !== "/") return;
   history.scrollRestoration = "manual";
   window.scrollTo(0, 0);
@@ -114,6 +122,17 @@ function unlockScroll() {
 }
 
 export const isIntroPending = () => root().dataset.intro === "pending";
+
+// How far the clouds' edge colors have faded in, 0 to 1, for the cloud shader
+// (Clouds.tsx) to read as it draws. 1 whenever the intro isn't playing.
+let startedAt: number | undefined;
+export function introCloudColor() {
+  if (isIntroPending()) return 0;
+  if (startedAt === undefined) return 1;
+  const t = (performance.now() - startedAt - INTRO.cloudColor) / INTRO.cloudColorDuration;
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+}
 
 // Whether the intro has reached the point where the page comes alive (the
 // thumbnails start cycling). Kept here rather than in React state at the top of
@@ -142,10 +161,11 @@ export function introAssetsReady() {
   assets ??= Promise.race([
     Promise.all(
       // The thumbnails too: they first paint mid-intro, and decoding them then
-      // stalls the frame the balloons are rising in.
-      [...document.querySelectorAll<HTMLImageElement>(".site-logo img, .balloon img, .hero-grid img")].map((img) =>
-        img.decode().catch(() => {}),
-      ),
+      // stalls the frame the balloons are rising in. Not the slides that are
+      // still hidden behind another: they'd only hold the intro up.
+      [...document.querySelectorAll<HTMLImageElement>(".site-logo img, .balloon img, .hero-grid img")]
+        .filter((img) => !img.closest('.slide[data-active="false"]'))
+        .map((img) => img.decode().catch(() => {})),
     ),
     new Promise((resolve) => setTimeout(resolve, ASSET_TIMEOUT)),
   ]);
@@ -185,6 +205,23 @@ export function pop(el: Element, delay: number, from: number, duration = 640, ea
 // should match them (the directory's header pills).
 export const popButton = (el: Element, delay: number) =>
   pop(el, delay, 0.6, INTRO.socialsDuration, (socialsEasing ??= buildBounceEasing(INTRO.socialsBounceSwings)));
+
+// Coming to the home page from another one: its cards and social buttons pop in
+// as they do in the intro, once the sky is on its way back down. Call before
+// paint. Returns a cleanup function.
+const RETURN = { content: 160, stagger: 80 };
+export function popHero(hero: Element) {
+  // Only on a page change (lib/route.ts), which reduced motion has none of.
+  if (!root().dataset.route) return;
+  const running: Animation[] = [];
+  hero.querySelectorAll(".main-thumb, .side-thumb, .media-card").forEach((el, step) => {
+    running.push(pop(el, RETURN.content + step * RETURN.stagger, step === 0 ? 0.94 : 0.88));
+  });
+  [...hero.querySelectorAll(".social")]
+    .filter((button) => button.getClientRects().length > 0)
+    .forEach((button, i) => running.push(popButton(button, i * INTRO.socialsStagger)));
+  return () => running.forEach((animation) => animation.cancel());
+}
 
 // Plays everything except the balloons, which BalloonField drives because their
 // positions belong to the physics world. Returns a cleanup function.
@@ -238,11 +275,13 @@ export function playIntro() {
       );
     }
 
-    // The social buttons pop in under the logo, ahead of the tagline.
+    // The social buttons and sound toggle pop in, ahead of the tagline.
     // The scroll arrow pops in the same way, once the page can scroll.
     for (const arrow of find(".scroll-arrow")) running.push(popButton(arrow, SETTLED));
 
-    find(".social").forEach((button, i) => {
+    // (Only those showing: phones and desktop each hide some.)
+    const socials = find(".social").filter((button) => button.getClientRects().length > 0);
+    socials.forEach((button, i) => {
       running.push(popButton(button, INTRO.socials + i * INTRO.socialsStagger));
     });
 
@@ -262,6 +301,7 @@ export function playIntro() {
       );
     }
 
+    startedAt = performance.now();
     root().dataset.intro = "playing";
     revealTimer = window.setTimeout(() => {
       delete root().dataset.intro;

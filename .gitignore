@@ -7,3 +7,14 @@ next-env.d.ts
 src/lib/assets.generated.ts
 *.tsbuildinfo
 .env*.local
+
+# Full-size originals, kept off GitHub. The site uses the small copies in public/assets.
+/src/assets/avatars/
+/src/assets/team_irl/
+/src/assets/irls/
+/src/assets/media/
+/src/assets/stickers/
+/src/assets/stickers_hl/
+
+# Figure exports kept for reference. Nothing in the site uses them.
+/frames/

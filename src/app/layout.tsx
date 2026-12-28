@@ -8,11 +8,11 @@ import "../styles.css";
 import "../views/pages.css";
 
 const DESCRIPTION =
-  "Hard Launch gets the world rooting for you through videos, design, sites, events, marketing, and whatever else.";
+  "Hard Launch gets the world rooting for you through videos, design, sites, events, marketing, and whatever else it takes.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.hardlaunch.company"),
-  title: { default: "Hard Launch", template: "%s — Hard Launch" },
+  title: { default: "Hard Launch", template: "%s | Hard Launch" },
   description: DESCRIPTION,
   openGraph: {
     ...SITE_OPEN_GRAPH,
@@ -34,6 +34,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT_SCRIPT }} />
+        {/* The one font every page's first screen uses, fetched ahead of the images. */}
+        <link rel="preload" href="/fonts/Allo-Regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body>
         <Shell>{children}</Shell>

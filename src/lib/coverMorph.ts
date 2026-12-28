@@ -16,7 +16,9 @@
 // the post's image shows.
 //
 // The copy's size is animated (not scaled), so the frame's ring and caption
-// strip keep their exact thickness the whole way.
+// strip keep their exact thickness the whole way. The index's frame is a thin
+// ring and the post's has the caption strip, so on the way the copy turns from
+// one into the other (.cover-flight in views/pages.css).
 
 type Rect = { left: number; top: number; width: number; height: number };
 
@@ -81,6 +83,10 @@ export function startCoverMorph(source: HTMLElement, path: string, predicted: Re
   Object.assign(copy.style, frame(from));
   document.body.appendChild(copy);
   source.style.visibility = "hidden";
+  if (predicted) {
+    copy.getBoundingClientRect(); // drawn thin first, so the change eases
+    copy.removeAttribute("data-thin");
+  }
   const flight = predicted
     ? copy.animate([frame(from), frame(predicted)], { duration: FLIGHT, easing: FLIGHT_EASE, fill: "forwards" })
     : null;
@@ -106,6 +112,7 @@ export function cancelCoverMorph(now = false) {
     return;
   }
   const here = holdWhereItIs(copy, flight);
+  copy.toggleAttribute("data-thin", source.hasAttribute("data-thin"));
   const home = pageRect(source);
   if (near(here, home)) return finish();
   copy
@@ -170,6 +177,7 @@ export function landCoverMorph(target: HTMLElement, path: string) {
   pending = null;
   window.clearTimeout(morph.giveUp);
   const { copy, flight } = morph;
+  copy.toggleAttribute("data-thin", target.hasAttribute("data-thin"));
   target.style.visibility = "hidden";
   const to = pageRect(target);
   const done = () =>

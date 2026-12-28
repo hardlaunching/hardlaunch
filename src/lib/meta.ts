@@ -4,11 +4,11 @@ import type { Metadata } from "next";
 // that sets its own starts from this.
 export const SITE_OPEN_GRAPH = {
   siteName: "Hard Launch",
-  images: [{ url: "/og.png", width: 1200, height: 630, type: "image/png" }],
+  images: [{ url: "/og.jpg", width: 1200, height: 630, type: "image/jpeg" }],
 } satisfies Metadata["openGraph"];
 
 // The same goes for twitter.
 export const SITE_TWITTER = {
   card: "summary_large_image",
-  images: ["/og.png"],
+  images: ["/og.jpg"],
 } satisfies Metadata["twitter"];

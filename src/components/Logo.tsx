@@ -14,20 +14,25 @@ export const BALLOON_DEFAULT: "orbit" | "float" = "float";
 
 // Scrolling shrinks the logo from above the tagline into the top of the screen,
 // beside the side menu. All lengths are in rem (1rem = 10 design px). `end`
-// matches the side menu's margin.
-const DESKTOP = { start: 6.129, end: 2.4, scale: 0.46, distance: 30 };
-const PHONE = { start: 7.5, end: 1.2, scale: 0.56, distance: 16 };
+// matches the side menu's margin. `scale` is relative to the logo's full size
+// (.site-logo in styles.css): resizing that means changing this to match. That
+// rule also has these numbers, to place the logo before this runs.
+const DESKTOP = { start: 5.2, end: 2.4, scale: 0.3795, distance: 30 };
+const PHONE = { start: 6.7, end: 1.2, scale: 0.4667, distance: 16 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-// `compact`: the blog and about pages, where the logo stays tucked into the
-// top and a click goes home.
+// `compact`: posts, the about page and the 404 page, where the logo stays tucked into the top.
+// `home`: the home page, where a click goes back to the top; elsewhere it goes
+// home.
 export function Logo({
   logoRef: givenRef,
   compact = false,
+  home = !compact,
 }: {
   logoRef?: RefObject<HTMLHeadingElement | null>;
   compact?: boolean;
+  home?: boolean;
 }) {
   const ownRef = useRef<HTMLHeadingElement>(null);
   const logoRef = givenRef ?? ownRef;
@@ -67,17 +72,17 @@ export function Logo({
   // (see lib/shine.ts).
   const onClick = (e: MouseEvent) => {
     e.preventDefault();
-    if (compact) return navigate("/");
+    if (!home) return navigate("/");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
     shineLogo();
   };
 
   return (
-    <h1 className="site-logo" ref={logoRef}>
+    <h1 className="site-logo" data-compact={compact || undefined} ref={logoRef}>
       <a
-        href={compact ? "/" : "#top"}
-        aria-label={compact ? "Hard Launch, home" : "Hard Launch, back to top"}
+        href={home ? "#top" : "/"}
+        aria-label={home ? "Hard Launch, back to top" : "Hard Launch, home"}
         ref={hitRef}
         onClick={onClick}
         onPointerEnter={onHoverSfx}

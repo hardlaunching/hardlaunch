@@ -12,6 +12,10 @@ const FRICTION = 3.2;
 // The spring that pulls a card back in from past an edge.
 const STIFFNESS = 210;
 const DAMPING = 0.72; // share of critical damping: under 1 bounces a little
+// With hard edges: the share of its speed a card keeps off one, and the fastest
+// it can be thrown (px per second), so it never ricochets across the page.
+const BOUNCE = 0.15;
+const TOP_SPEED = 2200;
 
 export type Inset = { top: number; right: number; bottom: number; left: number };
 
@@ -29,6 +33,7 @@ export function useDrag<T extends HTMLElement>({
   container,
   inset,
   enabled,
+  hardEdges = false,
   handle,
   onGrab,
   onOvershoot,
@@ -36,6 +41,9 @@ export function useDrag<T extends HTMLElement>({
   container: () => HTMLElement | null;
   inset: () => Inset;
   enabled: boolean;
+  // Stops dead at the edges, never past them, instead of the rubber band; thrown
+  // at one, it bounces off a little.
+  hardEdges?: boolean;
   // Whether a press on `target` starts a drag; every press does when left out.
   handle?: (target: Element) => boolean;
   onGrab?: () => void;
@@ -50,6 +58,7 @@ export function useDrag<T extends HTMLElement>({
     if (!el || !enabled) return;
 
     const root = document.documentElement;
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
     // Where the card is drawn, as an offset from its home.
     const pos = { x: 0, y: 0 };
     const vel = { x: 0, y: 0 };
@@ -90,6 +99,7 @@ export function useDrag<T extends HTMLElement>({
     const shownFrom = (x: number, y: number) => {
       const px = past(x, bounds.minX, bounds.maxX);
       const py = past(y, bounds.minY, bounds.maxY);
+      if (hardEdges) return { x: x - px, y: y - py };
       return {
         x: px ? x - px + Math.sign(px) * rubber(Math.abs(px)) : x,
         y: py ? y - py + Math.sign(py) * rubber(Math.abs(py)) : y,
@@ -110,6 +120,11 @@ export function useDrag<T extends HTMLElement>({
           vel[axis] *= Math.exp(-FRICTION * dt);
         }
         pos[axis] += vel[axis] * dt;
+        const out = hardEdges ? past(pos[axis], min, max) : 0;
+        if (out) {
+          pos[axis] -= out;
+          vel[axis] *= -BOUNCE;
+        }
         if (Math.abs(vel[axis]) > 4 || Math.abs(past(pos[axis], min, max)) > 0.5) moving = true;
       }
       draw(pos.x, pos.y);
@@ -174,6 +189,12 @@ export function useDrag<T extends HTMLElement>({
         vel.x = (lastSample.x - first.x) / span;
         vel.y = (lastSample.y - first.y) / span;
       }
+      if (still.matches) vel.x = vel.y = 0;
+      const speed = Math.hypot(vel.x, vel.y);
+      if (hardEdges && speed > TOP_SPEED) {
+        vel.x *= TOP_SPEED / speed;
+        vel.y *= TOP_SPEED / speed;
+      }
       // Past an edge the hand was being held back, so is the throw.
       if (past(pos.x, bounds.minX, bounds.maxX)) vel.x *= 0.3;
       if (past(pos.y, bounds.minY, bounds.maxY)) vel.y *= 0.3;
@@ -206,7 +227,7 @@ export function useDrag<T extends HTMLElement>({
       el.style.translate = "";
       callbacks.current.onOvershoot?.(0, 0, 0);
     };
-  }, [enabled]);
+  }, [enabled, hardEdges]);
 
   return ref;
 }

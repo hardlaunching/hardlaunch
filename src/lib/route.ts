@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore, type MouseEvent } from "react";
+import { skipTagline } from "./taglineSkip";
 
 // Page changes, on top of Next's router: the home page at "/", and the
 // separate pages (blog, about) at their own paths. Links go through `navigate`
@@ -30,6 +31,9 @@ export function parseRoute(path: string): Route {
 // sharpens in, gliding on down to an anchor if the link has one. The fades
 // themselves are in styles.css, under html[data-route].
 const LEAVE = 260;
+// Quicker to and from the blog's list and the about page, whose sky is already
+// on the move.
+const LEAVE_WAVES = 140;
 const ENTER = 700;
 
 // How long a glide over `distance` px takes: longer for further, but never so
@@ -83,6 +87,23 @@ function setHeading(path: string | null) {
   if (path === heading) return;
   heading = path;
   notify();
+}
+
+// The path the 404 page is showing for, if it's up: a missing post's looks just
+// like a real one's (parseRoute). Returns a cleanup.
+let missing: string | null = null;
+
+export function markMissing(path: string) {
+  missing = path;
+  notify();
+  return () => {
+    missing = null;
+    notify();
+  };
+}
+
+export function useMissing() {
+  return useSyncExternalStore(subscribe, () => missing, () => null);
 }
 
 // Each navigation takes a number; a step of an older one that fires late (a
@@ -194,6 +215,7 @@ function transition(path: string, go: (() => void) | null, hash = "") {
   cancelPending();
   const id = generation;
   const html = root();
+  const leave = [path, shown].some((at) => ["blog", "about"].includes(parseRoute(at).page)) ? LEAVE_WAVES : LEAVE;
   let entered = false;
 
   // Where the link's anchor is on the new page, if it has one.
@@ -214,6 +236,8 @@ function transition(path: string, go: (() => void) | null, hash = "") {
       path,
       run: () => {
         if (id !== generation) return;
+        // The anchor is past the tagline, which shouldn't play on the way.
+        if (hash) skipTagline();
         jumpTo(keep);
         then();
       },
@@ -269,11 +293,11 @@ function transition(path: string, go: (() => void) | null, hash = "") {
   window.setTimeout(() => {
     faded = true;
     ready();
-  }, LEAVE);
+  }, leave);
   leaveTimer = window.setTimeout(() => {
     faded = arrivedTop = true;
     ready();
-  }, Math.max(LEAVE, up) + 900);
+  }, Math.max(leave, up) + 900);
 
   function enter() {
     if (entered) return;
@@ -324,7 +348,10 @@ export function navigate(href: string) {
     // Already showing it: call off any fade toward another page, and the
     // address bar never left, so just scroll to the anchor if there is one.
     settle();
-    if (url.hash) document.getElementById(url.hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
+    if (url.hash) {
+      skipTagline();
+      document.getElementById(url.hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
+    }
     return;
   }
   const next = router();

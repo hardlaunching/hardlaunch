@@ -1,15 +1,14 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
-import { CoverFrame, type Cover } from "./CoverFrame";
+import { Fragment, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { TAGLINE_WORDS, type TaglineAsset } from "../data/tagline";
+import { shineText } from "../lib/shine";
+import { onSkipTagline } from "../lib/taglineSkip";
+import { CoverFrame } from "./CoverFrame";
 
 // The line under the logo. The earlier version, with hover previews on
 // "videos, design, sites, events, marketing", is in git history (main).
-// `below`: the "media" layout's version, under the cards and above the
-// directory: centred over a full-width framed image that changes as the words
-// come in, pinned while they do, once a visit (TaglineBelow).
-export function Tagline({ below = false }: { below?: boolean }) {
-  if (below) return <TaglineBelow />;
+export function Tagline() {
   return (
     <p className="tagline">
       We get the world rooting for you
@@ -19,177 +18,705 @@ export function Tagline({ below = false }: { below?: boolean }) {
   );
 }
 
-// Its middle line, word by word: each comes in on its own as the tagline is
-// scrolled through, and the image behind it turns to that word's.
-// Placeholder images until each word has its own work picked out.
-const WORDS: { word: string; cover: Cover }[] = [
+// Where the images sit around the text: each one's middle, from the middle of
+// the stage, and its width, in the stage's unit (--u in styles.css, about a
+// rem). `at` is [x, y, width] on desktop; `phone` is [x, y], where they're all
+// one width. Without one of them it's left out there: phones fit more, smaller.
+// Uneven heights, all upright. Sets that follow each other keep clear of each
+// other as well as of the text, for when a quick scroll swaps them at once.
+type Slot = { at?: [number, number, number]; phone?: [number, number] };
+
+// One list for each word, in TAGLINE_WORDS' order.
+const WORD_SLOTS: Slot[][] = [
+  [
+    { at: [-33, -13, 21], phone: [-13, -12] },
+    { at: [30, 14, 20], phone: [13, 12] },
+    { at: [6, -19, 17], phone: [0, -22] },
+    { phone: [-1, 22] },
+  ],
+  [
+    { at: [33, -12, 20], phone: [13, -14] },
+    { at: [-29, 15, 20], phone: [-13, 13] },
+    { at: [-7, 20, 17], phone: [12, 23] },
+    { phone: [-12, -23] },
+  ],
+  [
+    { at: [-10, -19, 19], phone: [0, -12] },
+    { at: [36, 3, 18], phone: [0, 11] },
+    { at: [14, 20, 18], phone: [-13, 23] },
+    { phone: [14, -24] },
+  ],
+  [
+    { at: [-36, -13, 19], phone: [13, -12] },
+    { at: [-14, 19, 18], phone: [-13, 12] },
+    { at: [24, -17, 18], phone: [0, -22] },
+    { phone: [1, 22] },
+  ],
+  [
+    { at: [31, 12, 20], phone: [-13, -14] },
+    { at: [-32, 10, 18], phone: [13, 13] },
+    { at: [-4, -19, 18], phone: [-12, 23] },
+    { phone: [13, -23] },
+  ],
+];
+
+// The pattern behind them: the word's logo (public/assets/tagline) here and
+// there on a fine grid, every other row shifted half a step: loosely
+// scattered on every side of the text, others for each word (scatter, below).
+// It fades out toward the text and toward an oval edge. In the stage's unit, from
+// its middle: `gap` is the step across and down, `reach` the half-width and
+// half-height of that edge, `clear` of the oval kept empty for the text, and
+// `groups`
+// how many logos are together in each place: mostly one, and a few small groups.
+type Grid = {
+  gap: [number, number];
+  reach: [number, number];
+  clear: [number, number];
+  size: number;
+  groups: number[];
+};
+const GRID: Grid = { gap: [6.4, 5.4], reach: [58, 36], clear: [26, 7.5], size: 4.6, groups: [3, 1, 1, 2, 1, 1, 2, 1] };
+const PHONE_GRID: Grid = { gap: [4.8, 4.2], reach: [23, 34], clear: [26, 5.5], size: 3.6, groups: [2, 1, 1, 2, 1, 1] };
+// The last line's, which has the stage to itself: more of them.
+const LAST_GROUPS = [3, 1, 2, 1, 3, 1, 2, 1, 2, 1];
+const LOWEST = 25; // how far down its shapes can be: the hero, which cuts them off, ends just above the stage's end
+const RIPPLE = 200; // ms: how long the pattern takes to spread from the text to its edges
+const POPS = 1100; // ms: over how long the last line's pop in instead, one here, one there
+
+type Cell = { x: number; y: number; size: number; fade: number; delay: number; only: "desktop" | "phone" };
+
+function cells({ gap, reach, clear, size }: Grid, only: Cell["only"]): Cell[] {
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  const list: Cell[] = [];
+  const rows = Math.floor(reach[1] / gap[1]);
+  const cols = Math.ceil(reach[0] / gap[0]);
+  for (let row = -rows; row <= rows; row++) {
+    for (let col = -cols; col <= cols; col++) {
+      const x = (col + (row % 2 ? 0.5 : 0)) * gap[0];
+      const y = row * gap[1];
+      const fromText = clamp((Math.hypot(x / clear[0], y / clear[1]) - 1) / 0.3);
+      const out = Math.hypot(x / reach[0], y / reach[1]);
+      const fromEdge = clamp((1 - out) / 0.25);
+      const fade = Math.round(fromText * fromEdge * 100) / 100;
+      if (fade < 0.35) continue;
+      list.push({ x, y, size, fade, delay: Math.round(out * RIPPLE), only });
+    }
+  }
+  return list;
+}
+const DESKTOP_CELLS = cells(GRID, "desktop");
+const PHONE_CELLS = cells(PHONE_GRID, "phone");
+
+// Random, but the same every time for a seed, so the server and the browser
+// draw the same ones (mulberry32).
+function randomFrom(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// The spots a pattern uses, clear of its images: one in each direction from the
+// text, so they're all around it, at any distance, some with one or two more
+// right beside them.
+function scatter(all: Cell[], { gap, reach, groups }: Grid, images: [number, number, number][], seed: number): Cell[] {
+  const random = randomFrom(seed);
+  // The images are about 0.7 as tall as they're wide.
+  const free = all.filter(({ x, y, size }) =>
+    images.every(([ix, iy, w]) => Math.abs(x - ix) >= (w + size) / 2 || Math.abs(y - iy) >= (w * 0.7 + size) / 2),
+  );
+  const turn = random();
+  const picked: Cell[] = [];
+  const far = (a: Cell, b: Cell) => Math.hypot(a.x - b.x, a.y - b.y);
+  const any = (from: Cell[]) => from[Math.floor(random() * from.length)];
+  groups.forEach((size, i) => {
+    const open = free.filter((cell) => picked.every((other) => far(cell, other) > gap[0] * 1.6));
+    // How far round from this one's direction each spot is, 0 to 0.5 of a turn.
+    const direction = (turn + (i + random() * 0.6) / groups.length) % 1;
+    const off = ({ x, y }: Cell) => {
+      const d = Math.abs(Math.atan2(y / reach[1], x / reach[0]) / (2 * Math.PI) + 0.5 - direction);
+      return Math.min(d, 1 - d);
+    };
+    // None that way (an image, or the text): anywhere there's room.
+    const near = open.filter((cell) => off(cell) < 0.4 / groups.length);
+    if (!open.length) return;
+    const group = [any(near.length ? near : open)];
+    while (group.length < size) {
+      const beside = open.filter(
+        (cell) => !group.includes(cell) && group.some((other) => far(cell, other) < gap[0] * 1.05),
+      );
+      if (!beside.length) break;
+      group.push(any(beside));
+    }
+    picked.push(...group);
+  });
+  return picked;
+}
+const scatterFor = (slots: Slot[], seed: number, groups?: number[]): Cell[] => [
+  ...scatter(DESKTOP_CELLS, groups ? { ...GRID, groups } : GRID, slots.flatMap(({ at }) => (at ? [at] : [])), seed),
+  ...scatter(PHONE_CELLS, groups ? { ...PHONE_GRID, groups } : PHONE_GRID, slots.flatMap(({ phone }): [number, number, number][] => (phone ? [[...phone, 12]] : [])), seed),
+];
+
+// The same spots, popping in one by one in a random order instead of spreading
+// from the text: each at a random moment of its own share of POPS, so some come
+// close together and others after a wait.
+function popped(cells: Cell[], seed: number): Cell[] {
+  const random = randomFrom(seed);
+  return (["desktop", "phone"] as const).flatMap((only) => {
+    const own = cells.filter((cell) => cell.only === only);
+    const turns = own.map((_, i) => ({ i, at: random() })).sort((a, b) => a.at - b.at);
+    const delays: number[] = [];
+    turns.forEach(({ i }, turn) => (delays[i] = Math.round(((turn + random()) / own.length) * POPS)));
+    return own.map((cell, i) => ({ ...cell, delay: delays[i] }));
+  });
+}
+
+// How it plays. The scroll only says when: everything comes and goes on its
+// own time once it's called (the transitions in styles.css), so wherever the
+// scroll stops, nothing is left halfway.
+// - The first line comes in when it's FIRST_AT of the way down the screen, on
+//   its way up to the middle, where it pins (.tagline-below-pin is sticky).
+// - Once it's pinned, `t` runs 0 to 1 over the scroll it's pinned for. Up to
+//   WORDS_END each word gets an equal turn: it comes in as its images pop up
+//   around it, and they pop out just before the next word's. Then the last
+//   line comes in with only its shapes around it, leaving the rest to read it.
+// - The text is grey, but for the word whose turn it is, which is blue until
+//   the next one comes in. With the last line, all of it turns blue, as a
+//   light like the logo's crosses it (lib/shine.ts).
+// It plays once a visit, wherever on the site it goes in between (playedOnce,
+// until the page is reloaded): then it stays as it is, and the pinned stretch is
+// taken out of the page (cut and remove, in the effect), so scrolling back up
+// past it is ordinary scrolling. Going down past it again, there's a short
+// stretch back (restore), so it lets go as smoothly as the first time. Links to something below it skip it
+// (lib/taglineSkip.ts), which doesn't count: it's set back to play once it's
+// below the screen again (rearm).
+const STILL = 160; // ms without scrolling that count as stopped
+const FIRST_AT = 0.85;
+const WORDS_END = 0.62;
+const TURN = WORDS_END / TAGLINE_WORDS.length;
+const ENTER = 0.06; // when in its turn a word and its images come in,
+const LEAVE = 0.96; // and when the images go
+const LAST_AT = WORDS_END + ENTER * TURN; // when the last line comes in
+// However fast the scroll, it plays no faster than this, in ms: a word's turn,
+// and the last line before the page moves on. The page stays pinned until it's
+// done: when the scroll gets ahead of it, the page gets longer, and shrinks back
+// bit by bit while the last line is up. All in small steps, never a jump back,
+// since the scrollbar shows them.
+const WORD_TIME = 450;
+const LAST_TIME = 1000;
+// Pinned scroll past what it's played over, so a quick one can't run out of it,
+// in screens. Part of --tagline-scroll in styles.css.
+const TAIL = 1.5;
+const ROOM = 1; // there's always at least this much of it ahead, in screens
+const CATCH_UP = 120; // ms: about how fast it lets go of scroll it got ahead by, turning back
+// The least it eases off over when it lets go, in screens: --release in
+// styles.css. A quick scroll makes it longer.
+const RELEASE = 0.45;
+// And over how much it slows to a stop as it pins, either side of the spot, in
+// screens: --catch in styles.css. It starts playing once it's still.
+const CATCH = 0.2;
+
+// Outside the component, which starts over each time the home page comes back.
+let playedOnce = false;
+
+type Placed = {
+  key: string;
+  asset: TaglineAsset;
+  slot: Slot;
+  order: number;
+  from: number;
+  to: number;
+};
+
+// Each image with its spot, its place in its set's order, and the stretch of
+// `t` it's up for. The last line has none.
+function place(assets: TaglineAsset[]): Placed[] {
+  const sets = TAGLINE_WORDS.map((word) => assets.filter((asset) => asset.word === word));
+  return sets.flatMap((set, w) =>
+    WORD_SLOTS[w].slice(0, set.length).map((slot, order) => ({
+      key: set[order].id,
+      asset: set[order],
+      slot,
+      order,
+      from: (w + ENTER) * TURN,
+      to: (w + LEAVE) * TURN,
+    })),
+  );
+}
+
+// The patterns, each up for as long as its word's images are, and the last
+// line's, which stays. With more than one logo they take
+// turns. Among them, two in five are the logo's halftone print
+// (public/assets/tagline/halftone, made by scripts/halftone-logos.mjs).
+const isHalftone = (n: number) => n % 5 === 1 || n % 5 === 3;
+const PATTERNS: { logos: string[]; cells: Cell[]; from: number; to: number; colors?: string[] }[] = [
+  ...TAGLINE_WORDS.map((word, w) => ({ logos: [word], cells: scatterFor(WORD_SLOTS[w], w + 1), from: (w + ENTER) * TURN, to: (w + LEAVE) * TURN })),
   {
-    word: "videos",
-    cover: {
-      src: "/assets/media/eigen.png",
-      caption: "Eigen launch film, 2026",
-    },
-  },
-  {
-    word: "design",
-    cover: { src: "/assets/media/zine.png", caption: "Ghost zine, 2026" },
-  },
-  {
-    word: "sites",
-    cover: { src: "/assets/media/tomo.png", caption: "Tomo launch site, 2026" },
-  },
-  {
-    word: "events",
-    cover: { src: "/assets/media/flora.png", caption: "Flora launch, 2026" },
-  },
-  {
-    word: "marketing",
-    cover: { src: "/assets/media/spur.png", caption: "Spur launch, 2026" },
+    logos: ["burst", "sparkles"],
+    // 59: a seed that spreads them evenly all around, on phones too.
+    cells: popped(scatterFor([], 59, LAST_GROUPS), 1).map((cell) => ({ ...cell, y: Math.min(cell.y, LOWEST) })),
+    from: LAST_AT,
+    to: Infinity,
+    // Some in the pale yellow and pink of the about page's waves (Waves.tsx), in turns.
+    colors: ["", "-yellow", "", "-pink", "", "-yellow", "-pink"],
   },
 ];
-const COVERS = WORDS.map(({ cover }) => cover);
 
-// How it plays, as `progress` runs 0 to 1 over the scroll:
-// - 0 is when the image's top comes up past ENTER (a share of the screen's
-//   height, from the top). On the way up to the middle of the screen, where
-//   it pins (.tagline-below-pin is sticky), the image fades and rises in,
-//   done just before it gets there.
-// - Once it's pinned, the first line, each word and then the last line come
-//   in one after another, each overlapping the next by most of its own
-//   length, so they ripple in rather than tick. All in by TEXT_END, so there's
-//   a moment to read it before it scrolls on.
-// The scroll is eased (EASE per frame), so a flick of the wheel glides.
-// It plays once a visit: when it reaches the end it stays as it is, and the
-// stretch it was pinned for is taken out of the page (see finish), so
-// scrolling back up past it is ordinary scrolling.
-const ENTER = 0.85;
-const TEXT_END = 0.88;
-const PIECES = WORDS.length + 2; // the first line, the words, the last line
-const PIECE = 0.3; // each piece's fade, as a share of the text's stretch
-const EASE = 0.14;
+// A slight parallax between the last line's shapes and the text, as the tagline
+// comes and goes: each drifts by its own share of the scroll, the prints with the
+// text or just ahead of it, the others further ahead. None lags behind it, or
+// the lowest would be cut off by the bottom of the hero on the way out.
+// It's a scroll-driven animation in styles.css (tagline-drift): from here
+// they'd trail the scroll and jitter. The words' shapes keep still.
+const depth = (n: number) => (isHalftone(n) ? (n % 3) * -0.015 : -0.06 - (n % 3) * 0.025);
 
-const clamp = (n: number) => Math.min(1, Math.max(0, n));
+// An image in its frame: the showcase cards' frames, without their buttons and
+// company pills, the caption where the pill would be (the zine and merch have
+// no room for one).
+function AssetFrame({ asset }: { asset: TaglineAsset }) {
+  const { frame, src, caption } = asset;
+  if (frame === "image") {
+    const cover = { src, caption };
+    return <CoverFrame covers={[cover]} active={cover} lazy />;
+  }
+  return (
+    <div className={`media-frame media-frame-${frame}`}>
+      {(frame === "video" || frame === "site") && (
+        <img className="media-frame-art" src={`/assets/frames/${frame}.svg`} alt="" loading="lazy" decoding="async" draggable={false} />
+      )}
+      <div className="media-screen">
+        <img className="slide-media" src={src} alt="" loading="lazy" decoding="async" draggable={false} />
+      </div>
+      {caption && frame !== "zine" && frame !== "merch" && (
+        <div className="media-tags">
+          <span className="media-year">{caption}</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
-function TaglineBelow() {
+// Under the cards and above the directory: the sentence, with small images of
+// the work coming and going around it, over a pattern of each part's logo.
+export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
   const track = useRef<HTMLDivElement>(null);
   const pin = useRef<HTMLDivElement>(null);
-  const pieces = useRef<(HTMLSpanElement | null)[]>([]);
-  const media = useRef<HTMLDivElement>(null);
-  const [word, setWord] = useState(0);
+  const first = useRef<HTMLSpanElement>(null);
+  const words = useRef<(HTMLSpanElement | null)[]>([]);
+  const last = useRef<HTMLSpanElement>(null);
+  const images = useRef(new Map<string, HTMLDivElement>());
+  const patterns = useRef<(HTMLDivElement | null)[]>([]);
+  const placed = useMemo(() => place(assets), [assets]);
+  // Kept past the effect, so images published while the page is open come in
+  // as they should be, without the scroll playing again.
+  const played = useRef(false);
+  const skipped = useRef(false); // and that was by a link, not by playing it through
+  // Cuts short the light crossing the text; set from when it all turns blue.
+  const endShine = useRef<(() => void) | null>(null);
+  const at = useRef(0); // how far through it has played
+  const grown = useRef(0); // px added to the pinned stretch
 
-  useEffect(() => {
+  // Sets each piece and image to how it is at `t`.
+  const draw = (started: boolean, t: number) => {
+    const show = (node: HTMLElement | null | undefined, on: boolean) => node?.toggleAttribute("data-shown", on);
+    const light = (node: HTMLElement | null, on: boolean) => node?.toggleAttribute("data-lit", on);
+    const cameIn = (w: number) => t >= (w + ENTER) * TURN;
+    const done = t >= LAST_AT;
+    const pieces = [first.current, ...words.current, last.current].filter((node) => node !== null);
+    const turning = done && !endShine.current;
+    // What each piece is now, for the light to turn blue as it passes.
+    const colors = turning ? pieces.map((node) => getComputedStyle(node).color) : [];
+    if (!done) {
+      endShine.current?.();
+      endShine.current = null;
+    }
+    show(first.current, started);
+    light(first.current, done);
+    words.current.forEach((node, w) => {
+      show(node, cameIn(w));
+      light(node, done || (cameIn(w) && !cameIn(w + 1)));
+    });
+    show(last.current, done);
+    light(last.current, done);
+    if (turning) endShine.current = shineText(pieces, colors);
+    for (const { key, from, to } of placed) show(images.current.get(key), t >= from && t < to);
+    PATTERNS.forEach(({ from, to }, i) => show(patterns.current[i], t >= from && t < to));
+  };
+
+  // Playing it through, and then taking the pinned stretch out of the page.
+  // Before paint, so it can be skipped by a page change that lands past it.
+  useLayoutEffect(() => {
     const el = track.current;
     const box = pin.current;
-    if (!el || !box) return;
+    const hero = el?.closest<HTMLElement>(".hero");
+    if (!el || !box || !hero) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0;
-    let shown = -1; // progress last drawn
-    let lastWord = 0;
-    let done = false;
+    let timer = 0;
+    let stretched = hero.style.getPropertyValue("--tagline-scroll") !== "0px"; // is any of the pinned stretch left
+    const caught = reduced ? 0 : Math.round(CATCH * window.innerHeight);
+    el.style.setProperty("--catch", `${caught}px`);
+    el.toggleAttribute("data-catch", stretched && !reduced);
 
+    // Where the block is. The track's top goes on up past the pin's spot
+    // (`stuck`) while it's pinned: `scrolled` is by how much, out of `pinned`.
     const measure = () => {
       const vh = window.innerHeight;
-      const rect = el.getBoundingClientRect();
-      const stuck = (vh - box.offsetHeight) / 2; // where the pin sits
-      const approach = ENTER * vh - stuck; // from ENTER to pinned
-      const pinned = el.offsetHeight - box.offsetHeight; // pinned, scrolling
-      // Before it pins the track's top is the image's; after, the image
-      // stays put while the track runs on under it.
+      const { top, bottom, height } = box.getBoundingClientRect();
+      const stuck = (vh - height) / 2;
       return {
-        progress: clamp((ENTER * vh - rect.top) / (approach + pinned)),
-        pinAt: clamp(approach / (approach + pinned)),
+        vh,
+        top,
+        bottom,
+        height,
+        stuck,
+        scrolled: stuck - el.getBoundingClientRect().top,
+        pinned: el.offsetHeight - box.offsetHeight,
       };
     };
 
-    const draw = (p: number, pinAt: number) => {
-      media.current?.style.setProperty(
-        "--r",
-        String(clamp(p / (pinAt * 0.85))),
-      );
-      // The text's stretch: from when it pins to TEXT_END.
-      const t = clamp((p - pinAt) / (TEXT_END - pinAt));
-      const step = (1 - PIECE) / (PIECES - 1);
-      let latest = 0;
-      pieces.current.forEach((node, i) => {
-        const r = clamp((t - i * step) / PIECE);
-        node?.style.setProperty("--r", String(r));
-        // Words are pieces 1 to WORDS.length; the image follows the last
-        // one more than half in.
-        if (i >= 1 && i <= WORDS.length && r > 0.5) latest = i - 1;
-      });
-      if (latest !== lastWord) {
-        lastWord = latest;
-        setWord(latest);
-      }
+    // Moves the page, and tells the scroll listeners now, not a frame later,
+    // so the sky's parallax moves with it.
+    const moveTo = (y: number) => {
+      if (Math.abs(y - window.scrollY) < 1) return;
+      window.scrollTo({ top: y, behavior: "instant" });
+      window.dispatchEvent(new Event("scroll"));
     };
 
-    // Played through: everything stays in, and the pinned stretch is taken
-    // out of the hero (its height follows --tagline-scroll), with the page
-    // scrolled up by as much, so nothing on screen moves.
-    const finish = () => {
-      done = true;
+    // What lets go of the tagline well, in px of pinned stretch: enough behind
+    // it that the cards above stay off the screen, and enough ahead for the
+    // directory to come in from under it. `speed` is the scroll's, in px a ms:
+    // the faster, the longer it eases off.
+    const rest = (speed: number) => {
+      const { vh, stuck, height } = measure();
+      const release = Math.min(0.8 * vh, Math.max(RELEASE * vh, speed * 120));
+      const under = hero.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+      return {
+        release,
+        behind: Math.max(stuck, caught),
+        ahead: Math.max(release, vh - (stuck + height + under) + 20),
+      };
+    };
+    const stretch = (px: number) => hero.style.setProperty("--tagline-scroll", `${px}px`);
+
+    // Cuts the pinned stretch down to that. While it's pinned none of this can
+    // be seen; past it, the page moves by as much, so nothing does either.
+    const cut = (speed: number) => {
+      const { scrolled, pinned } = measure();
+      const { release, behind, ahead } = rest(speed);
+      const length = Math.round(behind + ahead);
+      // Before the page gets shorter, which can itself move the scroll.
+      const y = window.scrollY + (scrolled >= pinned ? length - pinned : Math.min(0, behind - scrolled));
+      stretch(length);
+      el.style.setProperty("--release", `${Math.round(release)}px`);
+      el.toggleAttribute("data-release", !reduced);
+      el.toggleAttribute("data-catch", !reduced);
+      moveTo(y);
+      stretched = true;
+    };
+
+    // The rest of it goes once the tagline is off the top of the screen and
+    // the scrolling has stopped, when nothing above the directory shows.
+    const remove = () => {
+      stretched = false;
+      const before = hero.getBoundingClientRect().bottom;
+      stretch(0);
+      el.removeAttribute("data-release");
+      el.removeAttribute("data-catch");
+      if (before < window.innerHeight) moveTo(window.scrollY + hero.getBoundingClientRect().bottom - before);
+    };
+    // Scrolled back up until it's below the screen: just enough of a stretch to
+    // let go of it smoothly on the way down again.
+    const restore = () => {
+      const release = Math.round(RELEASE * window.innerHeight);
+      stretch(release);
+      el.style.setProperty("--release", `${release}px`);
+      el.toggleAttribute("data-release", true);
+      el.toggleAttribute("data-catch", true);
+      stretched = true;
+    };
+    // The same after it was skipped: back to how it was before it played.
+    const rearm = () => {
+      window.removeEventListener("scroll", wait);
+      hero.style.removeProperty("--tagline-scroll");
+      el.removeAttribute("data-release");
+      el.toggleAttribute("data-catch", !reduced);
+      stretched = true;
+      played.current = skipped.current = false;
+      at.current = grown.current = 0;
+      last = doneAt = speed = quickest = extra = 0;
+      seen = null;
+      draw(false, 0);
+      listen();
+    };
+    // Below the screen; or at the top of the page, where on a tall window some
+    // of the stage still shows, too low for the first line to have come in.
+    const below = () => {
+      const { vh, top, height } = measure();
+      return top > vh || (window.scrollY < 2 && top + height / 2 >= FIRST_AT * vh);
+    };
+    let from = window.scrollY;
+    const wait = () => {
+      window.clearTimeout(timer);
+      // Only on the way up: a link's scroll down past it, already under way,
+      // would end up in the wrong place.
+      const up = window.scrollY < from;
+      from = window.scrollY;
+      if (up && (skipped.current || (!stretched && !reduced)) && below()) {
+        if (skipped.current) rearm();
+        else restore();
+        return;
+      }
+      if (!stretched) return;
+      timer = window.setTimeout(() => {
+        if (measure().bottom < 0) remove();
+      }, STILL);
+    };
+    const waitToRemove = () => {
+      from = window.scrollY;
+      window.addEventListener("scroll", wait, { passive: true });
+      wait();
+    };
+
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      frame = 0; // or it couldn't start again
       window.removeEventListener("scroll", request);
       window.removeEventListener("resize", request);
-      draw(1, 0);
-      const hero = el.closest<HTMLElement>(".hero");
-      if (!hero) return;
-      const before = box.getBoundingClientRect().top;
-      hero.style.setProperty("--tagline-scroll", "0px");
-      const moved = box.getBoundingClientRect().top - before;
-      window.scrollTo({ top: window.scrollY + moved, behavior: "instant" });
+    };
+    const finish = (speed: number) => {
+      played.current = true;
+      if (!skipped.current) playedOnce = true;
+      stop();
+      draw(true, 1);
+      cut(speed);
+      waitToRemove();
     };
 
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const tick = () => {
+    let last = 0; // the last frame's time while it's playing, else 0
+    let doneAt = 0; // when the last line came in
+    let settling = { behind: 0, ahead: 0 }; // the pinned stretch then, either side of the scroll
+    let seen: number | null = null; // how far it was scrolled last time
+    let speed = 0;
+    let quickest = 0; // the most that's been since the last line came in
+    let extra = 0; // px of scroll to leave out, that it had got ahead by
+    const tick = (now: number) => {
       frame = 0;
-      if (done) return;
-      const { progress, pinAt } = measure();
-      const next =
-        reduced || shown < 0 ? progress : shown + (progress - shown) * EASE;
-      shown = Math.abs(progress - next) < 0.0005 ? progress : next;
-      draw(shown, pinAt);
-      if (shown >= 1) finish();
-      else if (shown !== progress) frame = requestAnimationFrame(tick);
+      if (played.current) return;
+      const { vh, top, height, scrolled, pinned } = measure();
+      // Past it all in one go (the End key, the scrollbar): nothing to hold.
+      if (scrolled >= pinned) {
+        finish(0);
+        return;
+      }
+      const elapsed = last ? Math.min(now - last, 50) : 16;
+      const moved = seen === null ? 0 : scrolled - seen;
+      speed += (Math.max(0, moved) / elapsed - speed) * 0.3;
+      let playing = true;
+
+      if (doneAt) {
+        // The last line is up: the stretch settles to what it's cut to at the end.
+        const p = Math.min(1, (now - doneAt) / LAST_TIME);
+        if (p === 1 || moved < -1) {
+          finish(speed);
+          return;
+        }
+        // Along a set path, whatever the scroll does meanwhile, or the two would
+        // shake the scrollbar between them.
+        const left = 1 - p * p * (3 - 2 * p);
+        quickest = Math.max(quickest, speed);
+        const { behind, ahead } = rest(quickest);
+        // Room so a quick scroll can't outrun it.
+        const enough = Math.max(ahead, Math.min(quickest * 200, 1.2 * vh));
+        const to = behind + (settling.behind - behind) * left;
+        const y = window.scrollY + to - scrolled;
+        stretch(to + enough + Math.max(0, settling.ahead - enough) * left);
+        moveTo(y);
+      } else {
+        const length = pinned - grown.current - TAIL * vh; // what the whole of `t` is played over
+        if (scrolled <= caught) extra = 0;
+        // Turned back: straight away from what's showing, not first through
+        // whatever the scroll got ahead by.
+        else if (moved < -1) extra += Math.max(0, scrolled - moved - caught - extra - at.current * length);
+        const target = Math.min(1, Math.max(0, (scrolled - caught - extra) / length));
+        at.current =
+          reduced || target < at.current ? target : Math.min(target, at.current + (elapsed / WORD_TIME) * TURN);
+        draw(top + height / 2 < FIRST_AT * vh, at.current); // the text is in the middle
+        if (at.current >= LAST_AT) {
+          if (reduced) {
+            finish(speed);
+            return;
+          }
+          doneAt = now;
+        }
+        const short = ROOM * vh - (pinned - scrolled);
+        if (extra > 0) {
+          const some = extra < 2 ? extra : extra * (1 - Math.exp(-elapsed / CATCH_UP));
+          const drop = Math.min(some, scrolled - caught);
+          const shrink = Math.min(grown.current, drop);
+          extra -= drop;
+          grown.current -= shrink;
+          const y = window.scrollY - drop;
+          if (shrink) stretch(pinned - shrink);
+          moveTo(y);
+        } else if (short > 0) {
+          grown.current += short;
+          stretch(pinned + short);
+        }
+        if (doneAt) {
+          const { scrolled, pinned } = measure();
+          settling = { behind: scrolled, ahead: pinned - scrolled };
+          // It's long since still, and the animation would run a frame behind
+          // the changing height, nudging it. Back with the cut.
+          el.removeAttribute("data-catch");
+        }
+        playing = at.current < target || extra > 0 || doneAt > 0;
+      }
+      seen = measure().scrolled;
+      last = playing ? now : 0;
+      if (playing) request();
     };
     const request = () => {
       frame ||= requestAnimationFrame(tick);
     };
-    tick();
-    window.addEventListener("scroll", request, { passive: true });
-    window.addEventListener("resize", request);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", request);
-      window.removeEventListener("resize", request);
+    const listen = () => {
+      window.addEventListener("scroll", request, { passive: true });
+      window.addEventListener("resize", request);
+      request();
     };
-  }, []);
 
-  const piece = (i: number) => (node: HTMLSpanElement | null) => {
-    pieces.current[i] = node;
-  };
+    // How it ends up, straight away: nothing popping in, and no light.
+    const drawEnd = () => {
+      endShine.current ??= () => {};
+      box.toggleAttribute("data-instant", true);
+      draw(true, 1);
+      void box.offsetHeight; // apply it before transitions are back
+      box.removeAttribute("data-instant");
+    };
 
-  // A tall track to scroll through, with the image and the text over it
+    const release = onSkipTagline(() => {
+      if (!played.current) {
+        skipped.current = true;
+        // Already in view, it plays its way to the end; otherwise it's just
+        // there, with nothing popping in as the page goes by.
+        const { top, bottom } = box.getBoundingClientRect();
+        if (first.current?.hasAttribute("data-shown") && bottom > 0 && top < window.innerHeight) {
+          endShine.current ??= () => {}; // no light for a tagline that's skipped
+          finish(0);
+          return;
+        }
+        played.current = true;
+        stop();
+        drawEnd();
+        remove();
+        waitToRemove();
+        return;
+      }
+      const { top, bottom } = box.getBoundingClientRect();
+      if (bottom < 0 || top > window.innerHeight) remove();
+    });
+
+    if (playedOnce && !played.current) {
+      // Back on the home page, at its top or on the way to a link's anchor.
+      played.current = true;
+      drawEnd();
+      if (reduced) remove();
+      else restore();
+      waitToRemove();
+    } else if (played.current) {
+      draw(true, 1);
+      waitToRemove();
+    } else {
+      listen();
+    }
+    return () => {
+      release();
+      stop();
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", wait);
+    };
+  }, [placed]);
+
+  // A tall track to scroll through, with the text and the images around it
   // pinned in the middle of the screen while it does.
   return (
     <div className="tagline-below" ref={track}>
       <div className="tagline-below-pin" ref={pin}>
-        <div className="tagline-below-media" ref={media} aria-hidden="true">
-          <CoverFrame covers={COVERS} active={COVERS[word]} />
+        <div className="tagline-patterns" aria-hidden="true">
+          {PATTERNS.map(({ logos, cells, colors = [""] }, i) => (
+            <div
+              key={logos[0]}
+              ref={(node) => {
+                patterns.current[i] = node;
+              }}
+              className="tagline-pattern"
+            >
+              {cells.map(({ x, y, size, fade, delay, only }, n) => {
+                const src = `/assets/tagline/${isHalftone(n) ? "halftone/" : ""}${logos[n % logos.length]}${colors[n % colors.length]}.svg`;
+                return (
+                  <div
+                    key={`${only} ${x} ${y}`}
+                    className="tagline-logo"
+                    data-only={only}
+                    data-halftone={isHalftone(n) || undefined}
+                    style={{ "--x": x, "--y": y, "--w": size, "--fade": fade, "--delay": `${delay}ms`, "--depth": i === PATTERNS.length - 1 ? depth(n) : undefined } as CSSProperties}
+                  >
+                    <img src={src} alt="" loading="lazy" decoding="async" draggable={false} />
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <div className="tagline-assets" aria-hidden="true">
+          {placed.map(({ key, asset, slot, order }) => (
+            <div
+              key={key}
+              ref={(node) => {
+                if (node) images.current.set(key, node);
+                else images.current.delete(key);
+              }}
+              className="tagline-asset"
+              data-frame={asset.frame}
+              data-only={!slot.at ? "phone" : !slot.phone ? "desktop" : undefined}
+              style={
+                {
+                  "--order": order,
+                  "--x": slot.at?.[0],
+                  "--y": slot.at?.[1],
+                  "--w": slot.at?.[2],
+                  "--phone-x": slot.phone?.[0],
+                  "--phone-y": slot.phone?.[1],
+                } as CSSProperties
+              }
+            >
+              <AssetFrame asset={asset} />
+            </div>
+          ))}
         </div>
         <p className="tagline-below-text">
-          <span className="tagline-line tagline-piece" ref={piece(0)}>
+          <span className="tagline-line tagline-piece" ref={first}>
             We get the world rooting for you through
           </span>
           <span className="tagline-line">
-            {WORDS.map(({ word }, i) => (
+            {TAGLINE_WORDS.map((word, w) => (
               <Fragment key={word}>
-                {i > 0 ? " " : null}
-                <span className="tagline-word tagline-piece" ref={piece(i + 1)}>
+                {w > 0 ? " " : null}
+                <span
+                  className="tagline-word tagline-piece"
+                  ref={(node) => {
+                    words.current[w] = node;
+                  }}
+                >
                   {word},
                 </span>
               </Fragment>
             ))}
           </span>
-          <span className="tagline-line tagline-piece" ref={piece(WORDS.length + 1)}>
+          <span className="tagline-line tagline-piece" ref={last}>
             &amp; whatever else it takes.
           </span>
         </p>

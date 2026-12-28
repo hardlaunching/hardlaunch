@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { tileWidths } from "../data/content";
-import { launches, type Launch, type Media } from "../lib/companies";
+import type { Launch, Media } from "../sanity/launches";
 import { RowOutline, useRowOutline } from "../lib/rowOutline";
+import { skipTagline } from "../lib/taglineSkip";
+import { DotWave } from "./DotWave";
 
 // Opens a company's row and scrolls the directory to it, from anywhere on the
 // home page (the media cards' labels, MediaShowcase.tsx).
@@ -44,7 +46,7 @@ function LinkColumn({ label, href, children }: { label: string; href: string; ch
   );
 }
 
-// "2026-11" -> "Nov 2026"
+// "2026-11-01" -> "Nov 2026"
 const monthLabel = (date: string) => {
   const [year, month] = date.split("-");
   return `${MONTHS[Number(month) - 1]} ${year}`;
@@ -56,32 +58,31 @@ const ROW_STAGGER = 80; // between rows that scroll into view at the same time
 const REVEAL_INSET = 8; // % of the screen's height a row must clear before it shows
 
 const EASE_RATE = 11; // how fast a row's image strip opens and closes; higher settles faster
-const TILE_SCALE = 1.5; // tiles in content.ts (tileWidths) are drawn this much larger
-// An open row's images loop around endlessly and drift sideways on their own.
-const AUTOSCROLL = {
-  speed: 22, // px per second
-  resumeAfter: 2500, // ms after the reader scrolls it themselves
-};
+const TILE_SCALE = 2.142; // tiles in content.ts (tileWidths) are drawn this much larger
 // Images near either edge of the strip stretch outward and blur, as if pulled
-// past it. The edge zone's width is --edge in styles.css (.launch-tiles-wrap).
+// past it, on a side with more images to scroll to. The edge zone's full width is
+// --edge in styles.css (.launch-tiles-wrap).
 const EDGE_PULL = {
   stretch: 0.45, // extra width of an image all the way into the edge, as a share
   blur: 10, // px of blur at the same point
 };
-const TILE_HEIGHT = 19.6092; // rem; .launch-tile's height in styles.css, for a gray tile's shape
-const COPIES = 3; // the tiles are drawn this many times over so the strip can loop
+// Scrolling up or down over an open row's images moves through them sideways.
+const WHEEL = {
+  rate: 18, // how fast the strip catches up with the wheel; higher is snappier
+  gap: 200, // ms without a wheel event before the next one counts as a new scroll
+};
+const VIDEO_ASPECT = 16 / 9; // a video tile's shape until its own is known
+const TILE_HEIGHT = 28; // rem; .launch-tile's height in styles.css, for a gray tile's shape
 
 // Drags a strip of images sideways with the mouse. Touch and trackpads scroll it natively.
 function dragToScroll(e: PointerEvent<HTMLDivElement>) {
   if (e.pointerType !== "mouse" || e.button !== 0) return;
   const el = e.currentTarget;
   const startX = e.clientX;
-  let lastX = e.clientX;
+  const startScroll = el.scrollLeft;
   delete el.dataset.dragged;
-  // Moves by the change since the last event, so the loop can wrap mid-drag.
   const move = (ev: globalThis.PointerEvent) => {
-    el.scrollLeft -= ev.clientX - lastX;
-    lastX = ev.clientX;
+    el.scrollLeft = startScroll - (ev.clientX - startX);
     // Past a few px it's a drag, and the click it ends with doesn't open an image.
     if (Math.abs(ev.clientX - startX) > 4) el.dataset.dragged = "";
   };
@@ -96,44 +97,35 @@ function dragToScroll(e: PointerEvent<HTMLDivElement>) {
   e.preventDefault();
 }
 
-// The image strip: an endless loop that drifts slowly while the row is open.
-// The tiles are drawn COPIES times; the strip is kept scrolled within the middle
-// copy, jumping a copy's width when it gets too close to either end, which looks
-// the same. Images entering the edges stretch and blur (EDGE_PULL).
-function useCarousel(open: boolean) {
+// The image strip: a plain row that starts where the row's name does and scrolls
+// sideways to its last image. Images entering an edge stretch and blur
+// (EDGE_PULL), but only where there's more to scroll to: each edge zone grows
+// from nothing as the strip scrolls away from that end, so the first and last
+// images sit sharp when the strip rests there.
+function useStrip(open: boolean) {
   const tiles = useRef<HTMLDivElement>(null);
-  const loop = useRef(0); // px width of one copy, gaps included
-
-  const measure = () => {
-    const el = tiles.current;
-    if (!el) return;
-    const items = el.children;
-    const per = items.length / COPIES;
-    loop.current = (items[per] as HTMLElement).offsetLeft - (items[0] as HTMLElement).offsetLeft;
-  };
-
-  // Keeps the strip within the middle copy.
-  const wrap = () => {
-    const el = tiles.current;
-    const width = loop.current;
-    if (!el || !width) return;
-    if (el.scrollLeft < width * 0.5) el.scrollLeft += width;
-    else if (el.scrollLeft > width * 1.5) el.scrollLeft -= width;
-  };
 
   const pull = () => {
     const el = tiles.current;
-    if (!el) return;
-    const zone = parseFloat(getComputedStyle(el).scrollPaddingRight) || 0;
+    const end = el?.lastElementChild as HTMLElement | null | undefined;
+    if (!el || !end) return;
+    const edge = parseFloat(getComputedStyle(el).scrollPaddingRight) || 0;
     const view = el.clientWidth;
+    // Not scrollWidth, which grows while the last image is stretched.
+    const rest = end.offsetLeft + end.offsetWidth - view - el.scrollLeft;
+    const zoneLeft = Math.min(edge, Math.max(0, el.scrollLeft));
+    const zoneRight = Math.min(edge, Math.max(0, rest));
+    // The fades in styles.css (.launch-tiles, .launch-edge) keep to the same zones.
+    el.parentElement?.style.setProperty("--edge-left", `${zoneLeft.toFixed(1)}px`);
+    el.parentElement?.style.setProperty("--edge-right", `${zoneRight.toFixed(1)}px`);
     for (const node of el.children) {
       const tile = node as HTMLElement;
       const w = tile.offsetWidth;
       const left = tile.offsetLeft - el.scrollLeft;
       const right = left + w;
       // 0 while clear of the edge zone, 1 once wholly past its inner line.
-      const inLeft = Math.min(1, Math.max(0, (zone - left) / w));
-      const inRight = Math.min(1, Math.max(0, (right - (view - zone)) / w));
+      const inLeft = zoneLeft && Math.min(1, Math.max(0, (zoneLeft - left) / w));
+      const inRight = zoneRight && Math.min(1, Math.max(0, (right - (view - zoneRight)) / w));
       const t = Math.max(inLeft, inRight);
       const eased = t * t * (3 - 2 * t);
       if (eased < 0.001) {
@@ -150,77 +142,79 @@ function useCarousel(open: boolean) {
     }
   };
 
-  const onScroll = () => {
-    wrap();
-    pull();
-  };
-
-  // Starts with the middle copy's first image where the row's name begins.
+  // Each opening starts back at the first image.
   useLayoutEffect(() => {
-    const el = tiles.current;
-    if (!el) return;
-    const start = () => {
-      measure();
-      const offset = parseFloat(getComputedStyle(el).scrollPaddingLeft) || 0;
-      el.scrollLeft = loop.current - offset;
-      pull();
-    };
-    start();
-    const onResize = () => {
-      measure();
-      wrap();
-      pull();
-    };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
+    if (open && tiles.current) tiles.current.scrollLeft = 0;
+    pull();
+    window.addEventListener("resize", pull);
+    return () => window.removeEventListener("resize", pull);
+  }, [open]);
 
-  // The drift. It stops while the pointer is over the strip, and for a moment
-  // after the reader scrolls or drags it.
+  // Vertical scrolling over the strip moves it sideways; once it's at that end,
+  // the page scrolls on as usual. A scroll that started elsewhere on the page
+  // stays the page's, so the strip doesn't catch it while passing under the pointer.
   useEffect(() => {
     const el = tiles.current;
-    if (!open || !el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let pos = el.scrollLeft;
-    let written = el.scrollLeft;
-    let holdUntil = 0;
-    let hovering = false;
+    if (!open || !el) return;
+    const instant = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let mine = false; // whether the scroll under way belongs to the strip
+    let lastWheel = -Infinity;
+    let pos = 0;
+    let target = 0;
     let frame = 0;
-    let last = performance.now();
-    const enter = () => (hovering = true);
-    const leave = () => (hovering = false);
-    el.addEventListener("pointerenter", enter);
-    el.addEventListener("pointerleave", leave);
+    let last = 0;
 
-    const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-      // Moved by something other than this loop: the reader scrolled it.
-      if (Math.abs(el.scrollLeft - written) > 1) {
-        pos = el.scrollLeft;
-        holdUntil = now + AUTOSCROLL.resumeAfter;
-      }
-      if (!hovering && !("dragging" in el.dataset) && now >= holdUntil && loop.current) {
-        pos += AUTOSCROLL.speed * dt;
-        if (pos > loop.current * 1.5) pos -= loop.current;
-        el.scrollLeft = pos;
-        // Restyled now, in the same frame as the move. The scroll event that
-        // would do it fires a frame later, so the frame between would draw the
-        // edges with the last position's blur: when the loop wraps, a sharp
-        // image flashes in the blurred edge for a frame.
-        pull();
-      }
-      written = el.scrollLeft;
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => {
+    const stop = () => {
       cancelAnimationFrame(frame);
-      el.removeEventListener("pointerenter", enter);
-      el.removeEventListener("pointerleave", leave);
+      frame = 0;
+    };
+    const tick = (now: number) => {
+      if ("dragging" in el.dataset) return stop();
+      pos += (target - pos) * (1 - Math.exp((-Math.max(0, now - last) / 1000) * WHEEL.rate));
+      last = now;
+      const done = Math.abs(target - pos) < 0.5;
+      el.scrollLeft = done ? target : pos;
+      frame = done ? 0 : requestAnimationFrame(tick);
+    };
+
+    // Runs before onWheel, for every scroll on the page.
+    const track = (e: WheelEvent) => {
+      if (e.timeStamp - lastWheel > WHEEL.gap) mine = el.contains(e.target as Node);
+      lastWheel = e.timeStamp;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return; // pinch zoom
+      // Sideways already: the browser scrolls it.
+      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return stop();
+      if (!mine || !e.cancelable) return;
+      const end = el.lastElementChild as HTMLElement;
+      const max = Math.max(0, end.offsetLeft + end.offsetWidth - el.clientWidth);
+      const from = frame ? target : el.scrollLeft;
+      if (e.deltaY > 0 ? from >= max - 1 : from <= 1) {
+        mine = false;
+        return;
+      }
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1; // lines, pages, px
+      target = Math.min(max, Math.max(0, from + e.deltaY * unit));
+      if (instant) {
+        el.scrollLeft = target;
+      } else if (!frame) {
+        pos = el.scrollLeft;
+        last = performance.now();
+        frame = requestAnimationFrame(tick);
+      }
+    };
+    window.addEventListener("wheel", track, { capture: true, passive: true });
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      stop();
+      window.removeEventListener("wheel", track, { capture: true });
+      el.removeEventListener("wheel", onWheel);
     };
   }, [open]);
 
-  return { tiles, onScroll };
+  return { tiles, onScroll: pull };
 }
 
 // A clicked image, opened in the strip's place. On desktop a column to its right
@@ -230,6 +224,91 @@ function useCarousel(open: boolean) {
 // tile's shape, so the layout reads the same before the media arrives.
 type Zoomed = Media | { kind: "placeholder"; key: string; aspect: number; caption: string };
 const zoomKey = (item: Zoomed) => (item.kind === "placeholder" ? item.key : item.src);
+
+// Shown over an image or video until it's there: a wave of halftone
+// dots in its shape. One that's ready at once (cached) never shows it.
+const LOADING = {
+  instant: 60, // ms within which a file counts as ready at once
+  fade: 300, // ms it takes to clear; .launch-loading's transition in styles.css
+};
+
+function Loading({ done }: { done: boolean }) {
+  const [gone, setGone] = useState(false);
+  const since = useRef(0);
+  useLayoutEffect(() => {
+    since.current ||= performance.now();
+    if (!done) return;
+    if (performance.now() - since.current < LOADING.instant) return setGone(true);
+    const timer = window.setTimeout(() => setGone(true), LOADING.fade);
+    return () => window.clearTimeout(timer);
+  }, [done]);
+  if (gone) return null;
+  return (
+    <div className="launch-loading" data-done={done ? "" : undefined}>
+      <DotWave className="launch-loading-dots" />
+    </div>
+  );
+}
+
+// Whether an image or video has something to show, and the props that tell. A
+// video does once its still is in, or its first frame. One that fails counts too,
+// so the dots don't run forever.
+function useLoaded(still?: string) {
+  const [loaded, setLoaded] = useState(false);
+  const done = () => setLoaded(true);
+  useEffect(() => {
+    if (!still) return;
+    const image = new Image();
+    image.onload = () => setLoaded(true);
+    image.src = still;
+    return () => {
+      image.onload = null;
+    };
+  }, [still]);
+  const image = {
+    ref: (el: HTMLImageElement | null) => {
+      if (el?.complete && el.naturalWidth) done(); // already there
+    },
+    onLoad: done,
+    onError: done,
+  };
+  return { loaded, image, video: { onLoadedData: done, onError: done } };
+}
+
+// Opened at its final size from the start (.launch-zoom-media works it out from
+// the shape and width), so nothing beside or under it moves when it loads.
+function ZoomMedia({ item }: { item: Media }) {
+  const { loaded, image, video } = useLoaded(item.still);
+  // Only needed for a video opened before its tile had read its size.
+  const [size, setSize] = useState({ aspect: item.aspect, width: item.width });
+  const style = {
+    "--aspect": size.aspect ?? VIDEO_ASPECT,
+    "--natural": size.width ? `${size.width}px` : undefined,
+  } as CSSProperties;
+  return (
+    <div className="launch-zoom-media" style={style}>
+      {item.kind === "image" ? (
+        <img {...image} src={item.src} alt={item.alt} decoding="sync" draggable={false} />
+      ) : (
+        <video
+          {...video}
+          src={item.src}
+          poster={item.still}
+          muted
+          loop
+          playsInline
+          autoPlay
+          aria-label={item.alt}
+          onLoadedMetadata={(e) => {
+            const { videoWidth, videoHeight } = e.currentTarget;
+            if (videoWidth && videoHeight) setSize({ aspect: videoWidth / videoHeight, width: videoWidth });
+          }}
+        />
+      )}
+      <Loading done={loaded} />
+    </div>
+  );
+}
 
 function Zoom({ item, onClose }: { item: Zoomed; onClose: () => void }) {
   const close = useRef(onClose);
@@ -250,14 +329,13 @@ function Zoom({ item, onClose }: { item: Zoomed; onClose: () => void }) {
 
   return (
     <figure className="launch-zoom">
-      {item.kind === "image" && (
-        <img className="launch-zoom-media" src={item.src} alt={item.alt} draggable={false} />
-      )}
-      {item.kind === "video" && (
-        <video className="launch-zoom-media" src={item.src} muted loop playsInline autoPlay aria-label={item.alt} />
-      )}
-      {item.kind === "placeholder" && (
-        <div className="launch-zoom-media launch-zoom-placeholder" style={{ aspectRatio: item.aspect }} />
+      {item.kind === "placeholder" ? (
+        <div
+          className="launch-zoom-media launch-zoom-placeholder"
+          style={{ "--aspect": item.aspect } as CSSProperties}
+        />
+      ) : (
+        <ZoomMedia item={item} />
       )}
       <div className="launch-zoom-side">
         <button type="button" className="launch-zoom-back launch-backers-label" onClick={() => close.current()}>
@@ -276,6 +354,70 @@ function Zoom({ item, onClose }: { item: Zoomed; onClose: () => void }) {
   );
 }
 
+// An image or video in the strip, as tall as the rest and as wide as its own
+// shape makes it, so none of it is cut off. A video's shape is only known once
+// the browser has read the start of it, unless Sanity has it. Empty until `load`:
+// see Row. Plays a video's short clip where there is one; clicked open, it's the
+// whole thing.
+function MediaTile({
+  item,
+  load,
+  onClick,
+  onShape,
+}: {
+  item: Media;
+  load: boolean;
+  onClick: (item: Media) => void;
+  onShape: () => void;
+}) {
+  const [aspect, setAspect] = useState(item.aspect);
+  const loaded = useLoaded(load ? item.still : undefined);
+  const video = useRef<HTMLVideoElement>(null);
+  const shaped = useRef(onShape);
+  shaped.current = onShape;
+
+  // It may have loaded before React got to it.
+  const measure = () => {
+    const { videoWidth = 0, videoHeight = 0 } = video.current ?? {};
+    if (!item.aspect && videoWidth && videoHeight) setAspect(videoWidth / videoHeight);
+  };
+  useEffect(measure, []);
+  // The strip's edges depend on how wide it is.
+  useLayoutEffect(() => shaped.current(), [aspect]);
+
+  return (
+    <div
+      className="launch-tile"
+      data-media=""
+      data-zoomable="true"
+      style={{ aspectRatio: aspect ?? VIDEO_ASPECT }}
+      onClick={() => {
+        // Opens with the size a video turned out to have.
+        const { videoWidth = 0, videoHeight = 0 } = video.current ?? {};
+        onClick(!item.width && videoWidth && videoHeight ? { ...item, aspect: videoWidth / videoHeight, width: videoWidth } : item);
+      }}
+    >
+      {!load ? null : item.kind === "image" ? (
+        <img {...loaded.image} src={item.src} alt={item.alt} loading="lazy" draggable={false} />
+      ) : (
+        <video
+          {...loaded.video}
+          ref={video}
+          src={item.clip ?? item.src}
+          poster={item.still}
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          draggable={false}
+          onLoadedMetadata={measure}
+        />
+      )}
+      {load && <Loading done={loaded.loaded} />}
+    </div>
+  );
+}
+
 // Each row opens to a strip of images from the launch, with a short write-up under it.
 function Row({
   launch,
@@ -290,25 +432,36 @@ function Row({
 }) {
   // The image clicked open, if any; closing the row closes it too.
   const [zoomed, setZoomed] = useState<Zoomed | null>(null);
-  const carousel = useCarousel(open && !zoomed);
+  const strip = useStrip(open);
+  // A row's images and videos wait until it's pointed at or opened, so the ones
+  // in closed rows don't hold up the top of the page. Then they stay.
+  const [wanted, setWanted] = useState(false);
+  const load = wanted || open;
   useEffect(() => {
-    if (!open) setZoomed(null);
+    if (open) setWanted(true);
+    else setZoomed(null);
   }, [open]);
-  // At least as many tiles as tileWidths, so the loop is always wider than the
-  // screen. A company with fewer files repeats them; one with none shows gray.
-  const count = Math.max(launch.media.length, tileWidths.length);
+
+  const zoomInto = (item: Zoomed) => {
+    if (strip.tiles.current?.dataset.dragged === undefined) setZoomed(item);
+  };
 
   // Videos only play while their row is open.
   useEffect(() => {
-    const videos = carousel.tiles.current?.querySelectorAll("video") ?? [];
+    const videos = strip.tiles.current?.querySelectorAll("video") ?? [];
     videos.forEach((video) => {
       if (open) video.play().catch(() => {});
       else video.pause();
     });
-  }, [open, carousel.tiles]);
+  }, [open, strip.tiles]);
 
   return (
-    <li className="launch-row" data-id={launch.id} data-open={open} onPointerEnter={onEnter}>
+    <li className="launch-row" data-id={launch.id} data-open={open}
+      onPointerEnter={(e) => {
+        setWanted(true);
+        onEnter(e);
+      }}
+    >
       <button
         type="button"
         className="launch-head"
@@ -317,48 +470,40 @@ function Row({
         onClick={() => onToggle(launch.id)}
       >
         <span className="launch-logo" style={{ width: `${launch.w / 10}rem`, height: `${launch.h / 10}rem` }}>
-          <img src={launch.logo} alt="" draggable={false} />
+          <img src={launch.logo} alt="" loading="lazy" draggable={false} />
         </span>
         <span className="launch-name" style={{ color: open ? undefined : launch.color }}>{launch.name}</span>
         <span className="launch-type">{launch.type}</span>
         <span className="launch-founder">{launch.founder}</span>
+        {/* Only the first; the open row lists them all. */}
+        <span className="launch-backer">{launch.backers[0]}</span>
         <span className="launch-date">{monthLabel(launch.date)}</span>
       </button>
       <div className="launch-strip">
         <div className="launch-strip-clip">
           <div className="launch-tiles-wrap" data-zoomed={zoomed ? "true" : undefined}>
-            <div className="launch-tiles" ref={carousel.tiles} onPointerDown={dragToScroll} onScroll={carousel.onScroll}>
-              {Array.from({ length: COPIES }, (_, copy) =>
-                Array.from({ length: count }, (_, i) => {
-                  const item = launch.media.length ? launch.media[i % launch.media.length] : undefined;
-                  const width = tileWidths[i % tileWidths.length];
-                  return (
-                    <div
-                      key={`${copy}-${i}`}
-                      className="launch-tile"
-                      data-zoomable="true"
-                      style={{ width: `${(width * TILE_SCALE) / 10}rem` }}
-                      aria-hidden={copy !== 1 || undefined}
-                      onClick={() => {
-                        if (carousel.tiles.current?.dataset.dragged !== undefined) return;
-                        setZoomed(
-                          item ?? {
-                            kind: "placeholder",
-                            key: `placeholder-${i}`,
-                            aspect: (width * TILE_SCALE) / 10 / TILE_HEIGHT,
-                            caption: `Image ${i + 1} coming soon`,
-                          },
-                        );
-                      }}
-                    >
-                      {item?.kind === "image" && <img src={item.src} alt={item.alt} draggable={false} />}
-                      {item?.kind === "video" && (
-                        <video src={item.src} muted loop playsInline preload="metadata" draggable={false} />
-                      )}
-                    </div>
-                  );
-                }),
-              )}
+            <div className="launch-tiles" ref={strip.tiles} onPointerDown={dragToScroll} onScroll={strip.onScroll}>
+              {launch.media.map((item) => (
+                <MediaTile key={item.src} item={item} load={load} onClick={zoomInto} onShape={strip.onScroll} />
+              ))}
+              {/* A company with no files yet shows gray tiles instead. */}
+              {launch.media.length === 0 &&
+                tileWidths.map((width, i) => (
+                  <div
+                    key={i}
+                    className="launch-tile"
+                    data-zoomable="true"
+                    style={{ width: `${(width * TILE_SCALE) / 10}rem` }}
+                    onClick={() =>
+                      zoomInto({
+                        kind: "placeholder",
+                        key: `placeholder-${i}`,
+                        aspect: (width * TILE_SCALE) / 10 / TILE_HEIGHT,
+                        caption: `Image ${i + 1} coming soon`,
+                      })
+                    }
+                  />
+                ))}
             </div>
             <span className="launch-edge" data-side="left" aria-hidden="true" />
             <span className="launch-edge" data-side="right" aria-hidden="true" />
@@ -397,7 +542,7 @@ function Row({
   );
 }
 
-export function Launches() {
+export function Launches({ launches }: { launches: Launch[] }) {
   const section = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
   // Only one row is open at a time; opening another closes it.
@@ -497,6 +642,8 @@ export function Launches() {
       const rows = [...(list.current?.querySelectorAll<HTMLElement>(".launch-row") ?? [])];
       const index = rows.findIndex((row) => row.dataset.id === id);
       if (index < 0) return;
+      // Before measuring: it takes the tagline's pinned scroll out of the page.
+      skipTagline();
       const lost = rows
         .slice(0, index)
         .filter((row) => row.dataset.open === "true")

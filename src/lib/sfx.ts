@@ -54,6 +54,11 @@ let buffer: AudioBuffer | null = null;
 let loading: Promise<void> | null = null;
 const lastPlay = new Map<SfxSettings, number>();
 
+// No sound on phones and touch screens, where the sound toggle is hidden too
+// (.sound-toggle in styles.css has the same query): nothing plays, and the
+// file isn't even fetched.
+const silent = () => window.matchMedia("(max-width: 899px), (hover: none)").matches;
+
 function load() {
   if (loading) return loading;
   ctx = new AudioContext();
@@ -72,6 +77,7 @@ function load() {
 // Browsers keep audio muted until the visitor clicks or presses a key, and a
 // hover doesn't count, so unlock on the first real interaction.
 function unlock() {
+  if (silent()) return;
   load();
   ctx?.resume();
 }
@@ -79,7 +85,12 @@ if (typeof window !== "undefined") {
   for (const type of ["pointerdown", "keydown", "touchstart"]) {
     window.addEventListener(type, unlock, { capture: true, passive: true });
   }
-  load();
+  // Nothing can play before the first click, so the file waits for the page's own.
+  const preload = () => {
+    if (!silent()) (window.requestIdleCallback ?? window.setTimeout)(() => void load());
+  };
+  if (document.readyState === "complete") preload();
+  else window.addEventListener("load", preload, { once: true });
 }
 
 const vary = (base: number, amount: number) => base * (1 + (Math.random() * 2 - 1) * amount);
@@ -91,7 +102,7 @@ export function setSoundOn(on: boolean) {
 }
 
 function play(s: SfxSettings) {
-  if (!soundOn || !ctx || !buffer || ctx.state !== "running") return;
+  if (!soundOn || !ctx || !buffer || ctx.state !== "running" || silent()) return;
   const now = performance.now();
   if (now - (lastPlay.get(s) ?? -Infinity) < s.minInterval) return;
   lastPlay.set(s, now);

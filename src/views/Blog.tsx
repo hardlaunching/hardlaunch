@@ -1,13 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { PortableText } from "next-sanity";
 import type { POSTS_QUERY_RESULT, POST_QUERY_RESULT } from "../../sanity.types";
-import { ALL_COLORS, CATEGORY_COLORS, dayOf, monthOf } from "../data/pages";
+import { ALL_COLORS, CATEGORY_COLORS, dayOf } from "../data/pages";
 import { cancelCoverMorph, coverMorphPath, landCoverMorph, pageRect, startCoverMorph } from "../lib/coverMorph";
 import { onLinkClick, useHeading } from "../lib/route";
-import { RowOutline, useRowOutline } from "../lib/rowOutline";
 import { onHoverOffSfx, onHoverSfx } from "../lib/sfx";
 import { PageHeader } from "./PageHeader";
 import { CoverFrame, type Cover } from "../components/CoverFrame";
@@ -169,31 +167,142 @@ function predictPostCover(title: string) {
   return rect.width > 0 ? rect : null;
 }
 
-// The list is laid out like the launches directory, on the same grid and with
-// the same dotted outline following the hovered row (lib/rowOutline.tsx).
-// Posts come from Sanity, fetched by the server component in app/blog/page.tsx.
-export function BlogIndex({ posts }: { posts: POSTS_QUERY_RESULT }) {
+// A post as its page hands it over, its cover image made ready for a CoverFrame
+// (sanity/postCover.ts).
+type WithCover<Post> = Omit<Post, "cover"> & { cover: Cover | null };
+
+type IndexPost = WithCover<POSTS_QUERY_RESULT[number]>;
+
+type OpenPost = (e: MouseEvent<HTMLAnchorElement>, post: IndexPost, cover: HTMLElement | null) => void;
+
+// A post's framed picture, with its category pill inside at the bottom right.
+function PostPicture({ post, lazy, ref }: { post: IndexPost; lazy?: boolean; ref: Ref<HTMLElement> }) {
+  const picture = coverFor(post);
+  const colors = post.category ? CATEGORY_COLORS[post.category] : null;
+  return (
+    <CoverFrame ref={ref} covers={[picture]} active={picture} thin lazy={lazy}>
+      {post.category && colors ? (
+        <span className="tag blog-tag" style={{ "--pill": colors.pill, "--pill-fg": colors.ink } as CSSProperties}>
+          {LABELS[post.category]}
+        </span>
+      ) : null}
+    </CoverFrame>
+  );
+}
+
+// Title, description, then reading time and day. The title turns blue while
+// the post is hovered.
+function PostText({ post }: { post: IndexPost }) {
+  return (
+    <div className="blog-text">
+      <h2 className="blog-title">{post.title}</h2>
+      {post.dek ? <p className="blog-dek">{post.dek}</p> : null}
+      <p className="blog-meta">
+        {post.readingMinutes ? <span>{post.readingMinutes} min</span> : null}
+        {post.publishedAt ? <span>{dayOf(post.publishedAt).replace(",", "")}</span> : null}
+      </p>
+    </div>
+  );
+}
+
+// The post at the top of the blog, picked in the Studio: its text on the left,
+// its picture on the right, the whole area a link.
+function Spotlight({ post, onOpen }: { post: IndexPost; onOpen: OpenPost }) {
+  const cover = useRef<HTMLElement>(null);
+  return (
+    <a
+      className="blog-link blog-spotlight"
+      href={`/blog/${post.slug}`}
+      onClick={(e) => onOpen(e, post, cover.current)}
+      onPointerEnter={onHoverSfx}
+      onPointerLeave={onHoverOffSfx}
+    >
+      <PostText post={post} />
+      <PostPicture post={post} ref={cover} />
+    </a>
+  );
+}
+
+function PostCard({ post, index, onOpen }: { post: IndexPost; index: number; onOpen: OpenPost }) {
+  const cover = useRef<HTMLElement>(null);
+  return (
+    <li className="blog-card" style={{ "--i": index } as CSSProperties}>
+      <a
+        className="blog-link"
+        href={`/blog/${post.slug}`}
+        onClick={(e) => onOpen(e, post, cover.current)}
+        onPointerEnter={onHoverSfx}
+        onPointerLeave={onHoverOffSfx}
+      >
+        <PostPicture post={post} lazy ref={cover} />
+        <PostText post={post} />
+      </a>
+    </li>
+  );
+}
+
+// Keeps the filters in view: they start at the bottom of the first screen, then
+// stick under the logo (.blog-filters) with the posts passing behind, on white
+// from then on (data-stuck). Choosing one brings the page to where they stick,
+// with the new posts right below: gliding down from the spotlight, or at once
+// from further down the list, which has just changed anyway.
+function useStickyFilters(bar: RefObject<HTMLDivElement | null>, filter: Filter) {
+  const landing = useRef<HTMLDivElement>(null);
+  const shown = useRef(filter);
+
+  // Where the page's scroll is when they start to stick. Measured when the
+  // first screen's size changes, not on every scroll, which would make the
+  // browser lay the page out again each time.
+  const stickAt = useRef(Infinity);
+
+  useEffect(() => {
+    const first = landing.current;
+    if (!first) return;
+    const update = () => bar.current?.toggleAttribute("data-stuck", window.scrollY >= stickAt.current - 1);
+    const measure = () => {
+      if (!bar.current) return;
+      const end = first.getBoundingClientRect().bottom + window.scrollY;
+      stickAt.current = Math.ceil(end - parseFloat(getComputedStyle(bar.current).top));
+      update();
+    };
+    measure();
+    const size = new ResizeObserver(measure);
+    size.observe(first);
+    window.addEventListener("scroll", update, { passive: true });
+    return () => {
+      size.disconnect();
+      window.removeEventListener("scroll", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (shown.current === filter) return;
+    shown.current = filter;
+    const top = stickAt.current;
+    const jump = window.scrollY > top || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top, behavior: jump ? "instant" : "smooth" });
+  }, [filter]);
+
+  return landing;
+}
+
+// First a screen of its own for the spotlight, under the full-size logo, with
+// the filters along its bottom; then every post, newest first, three to a row
+// on the launches directory's width. Posts come from Sanity, fetched by the
+// server component in app/blog/page.tsx.
+export function BlogIndex({ posts, spotlight }: { posts: IndexPost[]; spotlight?: IndexPost }) {
   const [filter, setFilter] = useState<Filter>("All");
   const list = filter === "All" ? posts : posts.filter((post) => post.category === filter);
-  const { outline, trackPointer, enterRow, leaveList } = useRowOutline();
   const { bar, choose } = usePillMoves(filter, setFilter);
+  const landing = useStickyFilters(bar, filter);
 
-  // The image beside the list: the hovered post's, or, with none hovered, the
-  // most recent one in the list's (posts come newest first).
-  const [hovered, setHovered] = useState<string | null>(null);
-  const lead = list.find((post) => post._id === hovered) ?? list[0];
-  const leadCover = useRef<HTMLElement>(null);
-
-  // Opening a post: its image (already showing, from the hover) flies into
-  // place on the post page (lib/coverMorph.ts). A click the browser handles
-  // itself (new tab and so on) leaves it be.
-  const open = (e: MouseEvent<HTMLAnchorElement>, post: (typeof posts)[number]) => {
+  // Opening a post: its image flies into place on the post page
+  // (lib/coverMorph.ts). A click the browser handles itself (new tab and so on)
+  // leaves it be.
+  const open = (e: MouseEvent<HTMLAnchorElement>, post: IndexPost, cover: HTMLElement | null) => {
     const plain = !(e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
-    if (plain && post.slug) {
-      flushSync(() => setHovered(post._id)); // a tap may not have hovered it first
-      if (leadCover.current) {
-        startCoverMorph(leadCover.current, `/blog/${post.slug}`, predictPostCover(post.title ?? ""));
-      }
+    if (plain && post.slug && cover) {
+      startCoverMorph(cover, `/blog/${post.slug}`, predictPostCover(post.title ?? ""));
     }
     onLinkClick(e);
   };
@@ -226,12 +335,29 @@ export function BlogIndex({ posts }: { posts: POSTS_QUERY_RESULT }) {
     );
   };
 
+  if (!posts.length) {
+    return (
+      <>
+        <PageHeader />
+        <section className="page-body blog">
+          <div className="blog-landing" data-empty>
+            <p className="blog-empty">This blank page won’t stay empty for long</p>
+          </div>
+        </section>
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeader />
 
-      <section className="page-body">
+      <section className="page-body blog">
         <div className="launches-table blog-table">
+          <div className="blog-landing" ref={landing}>
+            {spotlight ? <Spotlight post={spotlight} onOpen={open} /> : null}
+          </div>
+
           {/* The filters. The chosen one sits in a white plate like the
               landing page's card labels (.media-plate), after a plain "Posts"
               label; the rest wait along the right. Picking one pops it into
@@ -244,54 +370,13 @@ export function BlogIndex({ posts }: { posts: POSTS_QUERY_RESULT }) {
             <div className="blog-others">{FILTERS.filter((name) => name !== filter).map(pill)}</div>
           </div>
 
-          {/* The list on the left and, beside it, the hovered (or newest)
-              post's framed image: every post's is in there, stacked, so
-              hovering another crossfades to it. */}
-          <div className="blog-browse">
-            {/* A new list per filter: its rows come in one after another (see
-                .blog-row), and the outline doesn't linger around a row that
-                has moved out from under a still pointer. */}
-            <ul
-              key={filter}
-              className="launch-list blog-list"
-              onPointerMove={trackPointer}
-              onPointerLeave={(e) => {
-                leaveList(e);
-                setHovered(null);
-              }}
-            >
-              {list.map((post, i) => (
-                <li
-                  key={post._id}
-                  className="blog-row"
-                  style={{ "--i": i } as CSSProperties}
-                  onPointerEnter={(e) => {
-                    enterRow(e);
-                    setHovered(post._id);
-                  }}
-                >
-                  <a className="launch-head blog-head" href={`/blog/${post.slug}`} onClick={(e) => open(e, post)}>
-                    <span className="blog-title">{post.title}</span>
-                    <span className="blog-cat">{post.category}</span>
-                    <span className="launch-date">{post.publishedAt ? monthOf(post.publishedAt) : null}</span>
-                  </a>
-                </li>
-              ))}
-              <RowOutline outline={outline} />
-            </ul>
-
-            {lead ? (
-              <aside className="blog-preview" aria-hidden="true">
-                <CoverFrame
-                  ref={leadCover}
-                  // Every post's picture, whatever the filter, so switching
-                  // filters only crossfades between ones already loaded.
-                  covers={posts.map((post) => coverFor(post.slug ?? "", post.publishedAt))}
-                  active={coverFor(lead.slug ?? "", lead.publishedAt)}
-                />
-              </aside>
-            ) : null}
-          </div>
+          {/* A new grid per filter, so its cards come in one after another
+              (.blog-card). */}
+          <ul key={filter} className="blog-grid">
+            {list.map((post, i) => (
+              <PostCard key={post._id} post={post} index={i} onOpen={open} />
+            ))}
+          </ul>
         </div>
       </section>
     </>
@@ -327,25 +412,25 @@ const BODY_COMPONENTS = {
   },
 };
 
-// Placeholder images for the top of a post, until posts get an image field of
-// their own in Sanity. Picked by the month the post went up (so neighbouring
-// posts differ), or by its slug if it has no date; either way each post keeps
-// the same one from visit to visit.
+// Placeholder images for posts without a cover image in Sanity yet. Picked by
+// the month the post went up (so neighbouring posts differ), or by its slug if
+// it has no date; either way each post keeps the same one from visit to visit.
 const PLACEHOLDER_COVERS: Cover[] = [
-  { src: "/assets/media/eigen.png", caption: "Eigen launch film, 2026" },
-  { src: "/assets/media/ghost.png", caption: "Ghost launch film, 2026" },
-  { src: "/assets/media/osmosis.png", caption: "Osmosis launch film, 2026" },
-  { src: "/assets/media/spur.png", caption: "Spur launch film, 2026" },
-  { src: "/assets/media/tomo.png", caption: "Tomo launch site, 2026" },
-  { src: "/assets/media/zine.png", caption: "Ghost zine, 2026" },
+  { src: "/assets/media/eigen.webp", caption: "Eigen launch film, 2026" },
+  { src: "/assets/media/ghost.webp", caption: "Ghost launch film, 2026" },
+  { src: "/assets/media/osmosis.webp", caption: "Osmosis launch film, 2026" },
+  { src: "/assets/media/spur.webp", caption: "Spur launch film, 2026" },
+  { src: "/assets/media/tomo.webp", caption: "Tomo launch site, 2026" },
+  { src: "/assets/media/zine.webp", caption: "Ghost zine, 2026" },
 ];
 
-function coverFor(slug: string, publishedAt?: string | null) {
+function coverFor({ cover, slug, publishedAt }: { cover: Cover | null; slug: string | null; publishedAt: string | null }) {
+  if (cover) return cover;
   const month = publishedAt ? Number(publishedAt.slice(5, 7)) : NaN;
   let pick = month;
   if (!Number.isFinite(pick)) {
     pick = 0;
-    for (const char of slug) pick = (pick * 31 + char.charCodeAt(0)) >>> 0;
+    for (const char of slug ?? "") pick = (pick * 31 + char.charCodeAt(0)) >>> 0;
   }
   return PLACEHOLDER_COVERS[pick % PLACEHOLDER_COVERS.length];
 }
@@ -428,7 +513,7 @@ function PostContents({ sections }: { sections: { id: string; text: string }[] }
   );
 }
 
-export function BlogPost({ post }: { post: NonNullable<POST_QUERY_RESULT> }) {
+export function BlogPost({ post }: { post: WithCover<NonNullable<POST_QUERY_RESULT>> }) {
   const category = post.category ?? "Essay";
   const next = post.next;
   const sections = ((post.body ?? []) as TextBlock[])
@@ -467,9 +552,8 @@ export function BlogPost({ post }: { post: NonNullable<POST_QUERY_RESULT> }) {
         </p>
 
         {/* The post's image, in a soft gray frame with its caption pressed
-            into the strip along the bottom. A placeholder for now (see
-            coverFor): posts don't have an image of their own yet. */}
-        <PostCover cover={coverFor(post.slug ?? "", post.publishedAt)} path={`/blog/${post.slug}`} />
+            into the strip along the bottom. */}
+        <PostCover cover={coverFor(post)} path={`/blog/${post.slug}`} />
       </PageHeader>
 
       {/* Beside the whole page, not just the text, so it's in view (in the

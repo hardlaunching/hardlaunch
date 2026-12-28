@@ -6,11 +6,17 @@ export const POSTS_QUERY = defineQuery(`
     title,
     "slug": slug.current,
     dek,
+    cover,
     category,
     publishedAt,
     author,
     readingMinutes
   }
+`);
+
+// The post at the top of the blog, if one is picked in the Studio.
+export const SPOTLIGHT_QUERY = defineQuery(`
+  *[_id == "blogPage"][0].spotlight._ref
 `);
 
 export const POST_SLUGS_QUERY = defineQuery(`
@@ -24,6 +30,7 @@ export const POST_QUERY = defineQuery(`
     title,
     "slug": slug.current,
     dek,
+    cover,
     category,
     publishedAt,
     author,
@@ -37,21 +44,110 @@ export const POST_QUERY = defineQuery(`
   }
 `);
 
-export const PROJECTS_QUERY = defineQuery(`
-  *[_type == "project" && featured == true] | order(year desc, name asc) {
-    _id,
+// A video's light versions, made by the Studio's scripts/optimize-videos.ts. Null
+// until it has run, or once the video they were made from has been replaced.
+const VIDEO_FIELDS = `
+  "videoUrl": video.asset->url,
+  "light": select(optimized.source == video.asset._ref => optimized{
+    width,
+    height,
+    "clipUrl": clip.asset->url,
+    "fullUrl": full.asset->url,
+    still
+  })
+`;
+
+const PIECE_FIELDS = `
+  _key,
+  _type,
+  kind,
+  caption,
+  image,
+  pages,
+  poster,
+  ${VIDEO_FIELDS}
+`;
+
+const COMPANY_FIELDS = `
+  "id": slug.current,
+  name,
+  year,
+  color,
+  palette
+`;
+
+// A card's own list, in its order. A piece is a company and the _key of one item
+// in its media.
+const CHOSEN_FIELDS = `
+  "company": project->{${COMPANY_FIELDS}},
+  "work": project->media[_key == ^.piece][0]{${PIECE_FIELDS}}
+`;
+
+// The landing page's cards: each one's list from the Studio, and the featured
+// companies' work, newest first, for the cards without one.
+export const SHOWCASE_QUERY = defineQuery(`{
+  "chosen": *[_id == "landingPage"][0]{
+    "site": site[]{${CHOSEN_FIELDS}},
+    "video": video[]{${CHOSEN_FIELDS}},
+    "zine": zine[]{${CHOSEN_FIELDS}},
+    "polaroid": polaroid[]{${CHOSEN_FIELDS}},
+    "video2": video2[]{${CHOSEN_FIELDS}}
+  },
+  "featured": *[_type == "project" && featured == true && defined(slug.current)] | order(launchDate desc, name asc) {
+    ${COMPANY_FIELDS},
+    "media": media[defined(kind)]{${PIECE_FIELDS}}
+  }
+}`);
+
+// The images around the landing page's tagline, in the Studio's order.
+export const TAGLINE_ASSETS_QUERY = defineQuery(`
+  *[_id == "landingPage"][0].taglineAssets[defined(image.asset) && defined(word) && defined(kind)] {
+    _key,
+    word,
+    kind,
+    caption,
+    image
+  }
+`);
+
+// The launch directory, newest first: every company with a launch date and a logo.
+export const LAUNCHES_QUERY = defineQuery(`
+  *[_type == "project" && defined(slug.current) && defined(launchDate) && defined(logo.asset)]
+    | order(launchDate desc, name asc) {
+    "id": slug.current,
     name,
-    "slug": slug.current,
-    year,
-    palette,
+    launchDate,
+    color,
+    logoWidth,
+    "logoUrl": logo.asset->url,
+    "logoRatio": logo.asset->metadata.dimensions.aspectRatio,
+    industry,
+    founder,
+    blurb,
+    backers,
+    launchUrl,
+    website,
     media[]{
-      _key,
       _type,
-      kind,
       caption,
       image,
-      poster,
-      "videoUrl": video.asset->url
+      pages,
+      ${VIDEO_FIELDS}
     }
+  }
+`);
+
+// The about page's team, in the Studio's order, without anyone hidden there.
+export const TEAM_QUERY = defineQuery(`
+  *[_id == "aboutPage"][0].team[defined(name) && hidden != true] {
+    _key,
+    name,
+    avatar,
+    roles,
+    bio,
+    likes,
+    tint,
+    pastel,
+    photo
   }
 `);

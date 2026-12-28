@@ -25,7 +25,7 @@
 /* Mono, for the directory's header pills. */
 @font-face {
   font-family: "Repro Mono";
-  src: url("/fonts/ABCReproMono-Regular.otf") format("opentype");
+  src: url("/fonts/ABCReproMono-Regular.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
@@ -41,16 +41,16 @@
 }
 :root {
   --blue: #00aeff;
+  --sky-light: #7ad6ff; /* the sky low down, behind the clouds (.hero-bg) */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   /* How much larger than shown the filtered SVG art is drawn (see .site-logo img). */
   --oversample: 3;
-  /* Hero layout, top to bottom: the logo (Logo.tsx places it), then the social
-     buttons and tagline stacked under it, then the thumbnails. */
-  --content-top: 19.78rem; /* social buttons */
+  /* Hero layout, top to bottom: the logo (Logo.tsx places it), then the
+     tagline under it, then the thumbnails. */
+  --content-top: 24.8rem; /* tagline */
   /* One Figma px of the social icons. The old 49px buttons showed at 4rem. */
   --social-unit: calc(4rem / 49);
   --social-size: calc(var(--social-unit) * 32); /* tallest icon */
-  --socials-gap: 2.4rem; /* buttons to tagline */
   --tagline-height: 4.2rem; /* two lines */
   --grid-top: 37rem; /* thumbnails */
   /* How high the "media" layout's cards can be dragged before the clouds take them. */
@@ -62,7 +62,7 @@
   --clouds-top: 20rem;
   --clouds-solid: 58.9rem;
   /* The page grid on desktop: 8 columns, the width the hero's cards span. The
-     directory (.launches-table) and the footer (.footer-content) sit on it. */
+     footer (.footer-content) sits on it; the directory (.launches-table) is wider. */
   --grid-col: 9.8rem;
   --grid-gutter: 2.4rem;
   --grid-width: calc(8 * var(--grid-col) + 7 * var(--grid-gutter)); /* 95.2rem */
@@ -77,20 +77,20 @@
 }
 
 ::selection {
-  background-color:  #ffffff; /* Highlight background */
-  color:var(--blue);            /* Highlighted text color */
+  background-color: var(--blue);
+  color: #fff;
 }
 
 /* Optional: Firefox compatibility for older versions */
 ::-moz-selection {
-  background-color:  #ffffff;
-  color:var(--blue);
+  background-color: var(--blue);
+  color: #fff;
 }
 
 /* Applies only to specific elements */
 p.custom-highlight::selection {
-  background-color:  #ffffff;
-  color:var(--blue);
+  background-color: var(--blue);
+  color: #fff;
 }
 
 html {
@@ -143,12 +143,15 @@ body,
 }
 
 a,
-button {
+button,
+[data-cursor="point"] {
   cursor: url("/assets/cursors/point.png") 16 3, pointer;
   cursor: -webkit-image-set(url("/assets/cursors/point.png") 1x, url("/assets/cursors/point@2x.png") 2x) 16 3, pointer;
 }
 
 .balloon,
+[data-grab="true"],
+.about-drag,
 .media-card[data-draggable] .media-drag {
   cursor: url("/assets/cursors/open.png") 20 24, grab;
   cursor: -webkit-image-set(url("/assets/cursors/open.png") 1x, url("/assets/cursors/open@2x.png") 2x) 20 24, grab;
@@ -308,11 +311,18 @@ html.custom-cursor * {
   z-index: 25;
   left: 50%;
   top: 0;
-  width: 26.4rem;
-  height: 11.254rem;
-  margin-left: -13.2rem;
+  width: 32rem;
+  height: 13.641rem;
+  margin-left: -16rem;
   transform-origin: 50% 0;
+  /* Where Logo.tsx will put it, for the moment before that runs. A reload always
+     starts at the top of the page. The numbers are DESKTOP and PHONE there. */
+  transform: translate3d(0, 5.2rem, 0);
   will-change: transform;
+}
+
+.site-logo[data-compact] {
+  transform: translate3d(0, 2.4rem, 0) scale(0.3795);
 }
 
 .site-logo a {
@@ -384,7 +394,8 @@ html.custom-cursor * {
 .balloon img,
 .launch-logo img,
 .scroll-arrow img,
-.footer-mark img {
+.footer-mark img,
+.tagline-logo img {
   position: absolute;
   left: calc((1 - var(--oversample)) * 50%);
   top: calc((1 - var(--oversample)) * 50%);
@@ -490,12 +501,21 @@ html.custom-cursor * {
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--blue);
+  /* Debossed into the pill, like the year on a media card (.media-year): the
+     blue fills the letters and a soft white highlight from just below leaves
+     their top edges shadowed. */
+  color: transparent;
+  background-color: var(--blue);
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: 0 0.1rem 0.04rem rgba(255, 255, 255, 0.6);
   opacity: 0;
   transform: translateX(-0.6rem);
+  /* Leaving: only fades. It moves back to its start once it's gone, so it
+     doesn't slide left on the way out. */
   transition:
     opacity 100ms ease-out,
-    transform 100ms ease-out;
+    transform 0s linear 100ms;
 }
 
 /* Slides in just behind the pill. */
@@ -528,7 +548,52 @@ html.custom-cursor * {
   position: absolute;
   z-index: -3;
   inset: 0;
-  background: #00aeff;
+  /* The brand blue at the top, easing to a lighter blue where the clouds are
+     thick. It follows the clouds' height: --sky-drawn is where Sky.tsx has them
+     right now, --sky-lift where they'll be before it's running. The stops in
+     between round off the ends of the fade, so no line shows there. */
+  --lift: var(--sky-drawn, var(--sky-lift));
+  --up: max(0rem, var(--lift));
+  --down: max(0rem, -1 * var(--lift)); /* sunk below the 404 page: the fade stretches after them */
+  --from: max(0rem, 8rem - var(--up));
+  --span: calc(var(--clouds-top) + 25rem - var(--up) - var(--from) + var(--down) + var(--sky-stretch));
+  --sky-stretch: 0px;
+  background: linear-gradient(
+      to bottom in oklab,
+      var(--blue) var(--from),
+      color-mix(in oklab, var(--sky-light) 16%, var(--blue)) calc(var(--from) + var(--span) * 0.25),
+      color-mix(in oklab, var(--sky-light) 50%, var(--blue)) calc(var(--from) + var(--span) * 0.5),
+      color-mix(in oklab, var(--sky-light) 84%, var(--blue)) calc(var(--from) + var(--span) * 0.75),
+      var(--sky-light) calc(var(--from) + var(--span))
+    )
+    var(--blue);
+  /* As long as the clouds take to rise in the intro (`white` in lib/intro.ts). */
+  transition: --sky-stretch 1500ms cubic-bezier(0, 0.55, 0.45, 1) 1600ms;
+}
+
+/* Before the intro brings the clouds in, the fade runs the height of the screen. */
+@property --sky-stretch {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+html[data-intro="pending"] .hero-bg {
+  --sky-stretch: 100vh;
+  transition: none;
+}
+
+/* The blog's and about page's strip of color (Waves.tsx), on the blue, behind the balloons
+   and the clouds, down to where the clouds are solid white. */
+.sky-waves {
+  position: absolute;
+  z-index: -3;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--clouds-solid);
+  pointer-events: none;
+  will-change: transform;
 }
 
 .hero-white {
@@ -538,6 +603,66 @@ html.custom-cursor * {
   background: linear-gradient(to bottom, rgba(255, 255, 255, 0) var(--clouds-top), #fff var(--clouds-solid));
   pointer-events: none;
   will-change: transform;
+}
+
+/* The sky as it looks once it's running, for the moment before it is (SkySlot
+   in Sky.tsx), which it then fades out over. Its colors are the real sky's,
+   averaged across the screen: change COLORS in Waves.tsx or the clouds'
+   fringes and these want sampling again. */
+.sky-stand-in {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  /* Where the clouds start. */
+  --edge: calc(var(--clouds-top) - var(--sky-lift));
+  background: linear-gradient(
+    to bottom,
+    var(--blue),
+    #17b1ff calc(var(--edge) + -3.6rem),
+    #28b5ff calc(var(--edge) + 0.4rem),
+    #45beff calc(var(--edge) + 4.4rem),
+    #5bc5fe calc(var(--edge) + 6.4rem),
+    #71cdfb calc(var(--edge) + 8.4rem),
+    #93d6f6 calc(var(--edge) + 12.4rem),
+    #b0dcf3 calc(var(--edge) + 16.4rem),
+    #c0ddf2 calc(var(--edge) + 18.4rem),
+    #d0dff0 calc(var(--edge) + 20.4rem),
+    #dee2ee calc(var(--edge) + 22.4rem),
+    #ebe6ef calc(var(--edge) + 24.4rem),
+    #f4ecf4 calc(var(--edge) + 26.4rem),
+    #fbf7fa calc(var(--edge) + 28.4rem),
+    #ffffff calc(var(--edge) + 31.0rem)
+  );
+  pointer-events: none;
+  transition: opacity 500ms ease-out;
+}
+
+html[data-sky="waves"] .sky-stand-in {
+  background: linear-gradient(
+    to bottom,
+    #1bb6ff 0.4rem,
+    #48c2ff 2.4rem,
+    #7dd6fd 4.4rem,
+    #b1e9f5 6.4rem,
+    #cff0e3 8.4rem,
+    #f3f5cd 10.4rem,
+    #fff4cf 12.4rem,
+    #ffeedf 14.4rem,
+    #ffe7f2 16.4rem,
+    #ffeafa 18.4rem,
+    #fff2fc 20.4rem,
+    #fff8fd 22.4rem,
+    #fffcfe 24.4rem,
+    #ffffff 28.4rem
+  );
+}
+
+.sky-stand-in[data-done] {
+  opacity: 0;
+}
+
+.hero .sky-stand-in {
+  display: none;
 }
 
 /* Once the cloud shader (Clouds.tsx) is drawing, it replaces the gradient. In
@@ -550,18 +675,20 @@ html.custom-cursor * {
   background: linear-gradient(to bottom, transparent calc(var(--clouds-solid) - 2px), #fff 0);
 }
 
-/* On the blog (its list and its posts) the clouds sit higher, by
+/* On a blog post the clouds sit higher, by
    --page-lift (Shell.tsx sets html[data-sky="lifted"]); Sky.tsx eases them up
    and down to it during a page change. --sky-lift is where the clouds are
    headed now. Everywhere else they sit as on the home page. */
 :root {
   --page-lift: 14rem;
   --sky-lift: 0rem;
+  --waves-lift: 24rem;
 }
 
 @media (max-width: 899px) {
   :root {
     --page-lift: 9rem;
+    --waves-lift: 24rem;
   }
 }
 
@@ -569,8 +696,21 @@ html[data-sky="lifted"] {
   --sky-lift: var(--page-lift);
 }
 
+/* On the blog's list and the about page they sit highest, right under a strip
+   of color
+   (lib/skyMotion.ts moves both). */
+html[data-sky="waves"] {
+  --sky-lift: var(--waves-lift);
+}
+
+/* The 404 page is above them: they sink off the bottom of the screen. */
+html[data-sky="above"] {
+  --sky-lift: -120rem;
+}
+
+/* Reaches past the page's end by more than the clouds are ever lifted. */
 .sky > .hero-white {
-  bottom: -20rem;
+  bottom: -34rem;
 }
 
 /* Covers the span the gradient fades over. */
@@ -722,17 +862,13 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 }
 
 
-/* The social buttons and tagline, stacked and centered under the logo. */
+/* The tagline, centered under the logo. */
 .hero-content {
   position: absolute;
   /* Above the balloons and thumbnails, so the example images aren't covered. */
   z-index: 1;
   left: 50%;
   top: var(--content-top);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--socials-gap);
   transform: translateX(-50%);
 }
 
@@ -751,12 +887,24 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   text-shadow: 0 0.2604rem 0.612rem rgba(0, 0, 0, 0.2);
 }
 
-/* Social buttons */
+/* Social buttons, fixed to the bottom right of the screen, under the sound
+   toggle at the top right: the same margins, and the same height (its 37),
+   with each icon centred in it. (On phones, .socials-hero shows instead.) */
 .socials {
+  position: fixed;
+  bottom: 2.4rem;
+  right: 2.4rem;
+  z-index: 25;
+  height: calc(var(--social-unit) * 37);
   display: flex;
   align-items: center;
   /* Same edge-to-edge spacing the old buttons had, at any size. */
   gap: calc(var(--social-unit) * 24);
+}
+
+/* The phones' copy, under the logo on the home page (see the phone styles). */
+.socials-hero {
+  display: none;
 }
 
 .social {
@@ -828,6 +976,13 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 .sound-toggle .sound-icon.is-active {
   opacity: 1;
   scale: 1;
+}
+
+/* No sound on phones and touch screens (see lib/sfx.ts). */
+@media (max-width: 899px), (hover: none) {
+  .sound-toggle {
+    display: none;
+  }
 }
 
 /* While the cursor is tracked, keep the quick tilt but still let the swap spring. */
@@ -1408,14 +1563,206 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 /* The placeholder card is shaped like the zine until it has a frame of its own. */
 .media-frame-zine .media-screen,
 .media-frame-placeholder .media-screen {
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 11 / 7;
   border-radius: 0.4rem;
   box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.12);
 }
 
-.media-frame-zine .media-screen::after,
 .media-frame-placeholder .media-screen::after {
   display: none;
+}
+
+/* The zine lies on a gray board (assets/frames/zine.svg, 305.025 x 183.84, r 7)
+   that starts a little below the pages' top and shows past their sides and
+   bottom. The card's width is the board's; the pages are set in from it. */
+.media-frame-zine {
+  padding: 0 2% 1.9%;
+}
+
+.media-frame-zine::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  aspect-ratio: 305.025 / 183.84;
+  border-radius: calc(7 / 305.025 * 100%) / calc(7 / 183.84 * 100%);
+  background: url("/assets/frames/zine.svg") center / 100% 100% no-repeat;
+  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.12); /* the other cards' */
+}
+
+/* Printed pages, square-cornered, with their shadow on the board. */
+.media-frame-zine .media-screen {
+  border-radius: 0;
+  box-shadow: 0 0.25rem 0.7rem rgba(0, 0, 0, 0.32);
+}
+
+/* The label starts where the pages do, not the board. */
+.media-card[data-kind="zine"] .media-plate {
+  margin-left: 2%;
+}
+
+/* The fold down the middle, over whatever the zine shows: both pages dip into
+   the crease, darkest right at it, and catch a little light as they rise out,
+   which is what shows it on a dark page. */
+.media-frame-zine .media-screen::after {
+  box-shadow: none;
+  background:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(0, 0, 0, 0.1) 50%, transparent calc(50% + 0.5px)),
+    linear-gradient(
+      to right,
+      transparent 32%,
+      rgba(255, 255, 255, 0.04) 41%,
+      rgba(0, 0, 0, 0.015) 45%,
+      rgba(0, 0, 0, 0.05) 48.5%,
+      rgba(0, 0, 0, 0.11) 50%,
+      rgba(0, 0, 0, 0.055) 51.5%,
+      rgba(0, 0, 0, 0.02) 55%,
+      rgba(255, 255, 255, 0.05) 60%,
+      transparent 70%
+    );
+}
+
+/* A zine's pages (components/Zine.tsx). A page rises past the card's edge as
+   it turns, so the screen doesn't clip it.
+   Contained, or in the phone layout's columns each strip of a page sits half a
+   pixel above the last in Chrome. */
+.media-frame-zine .media-screen:has(.zine) {
+  contain: size;
+  overflow: visible;
+}
+
+.zine {
+  position: absolute;
+  inset: 0;
+  perspective: 560cqw;
+}
+
+.zine-book,
+.zine-leaf,
+.zine-strip {
+  transform-style: preserve-3d;
+}
+
+.zine-book {
+  position: absolute;
+  inset: 0;
+}
+
+.zine-cover,
+.zine-leaf {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 50%;
+  height: 100%;
+}
+
+.zine-cover[data-side="left"] {
+  left: 0;
+  transform: translateZ(-0.2px);
+}
+
+.zine-leaf {
+  transform-origin: left center;
+}
+
+/* Pages under the open ones are hidden once the turn is over, or their edges
+   show through. */
+.zine-cover[data-covered="true"],
+.zine-leaf[data-covered="true"] {
+  visibility: hidden;
+}
+
+.zine-book[data-turning="true"] .zine-cover {
+  transition: visibility 560ms;
+}
+
+.zine-book[data-turning="true"] .zine-leaf {
+  transition:
+    transform 560ms cubic-bezier(0.645, 0.045, 0.355, 1),
+    visibility 560ms;
+}
+
+/* Each strip starts where the one before it ends. */
+.zine-strip {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+}
+
+.zine-strip[data-first="true"] {
+  left: 0;
+  width: calc(100% / 6); /* STRIPS in Zine.tsx */
+}
+
+/* The gap between the two is the bend. */
+.zine-book[data-turning="true"] .zine-strip {
+  transition:
+    transform 560ms cubic-bezier(0.3, 0, 0.3, 1),
+    rotate 560ms cubic-bezier(0.7, 0, 0.5, 1);
+}
+
+.zine-page {
+  position: absolute;
+  inset: 0;
+  background: #f4f4f4;
+  backface-visibility: hidden;
+}
+
+/* A strip runs a hair under the next one out, so no seam shows between them. */
+.zine-page[data-side="left"] {
+  clip-path: inset(0 0 0 -0.5px);
+}
+
+.zine-page[data-side="right"] {
+  clip-path: inset(0 -0.5px 0 0);
+}
+
+.zine-page[data-edge="true"] {
+  clip-path: inset(0);
+}
+
+/* A leaf's back. */
+.zine-leaf .zine-page[data-side="left"] {
+  transform: rotateY(180deg);
+}
+
+.zine-page img {
+  position: absolute;
+  top: 0;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+.zine-page::after {
+  content: "";
+  position: absolute;
+  inset: 0 -0.5px;
+  background: #000;
+  opacity: 0.28;
+}
+
+.zine-page[data-lit="true"]::after {
+  opacity: 0;
+}
+
+.zine-book[data-turning="true"] .zine-page::after {
+  transition: opacity 560ms cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zine-book[data-turning="true"] .zine-cover,
+  .zine-book[data-turning="true"] .zine-leaf,
+  .zine-book[data-turning="true"] .zine-strip,
+  .zine-book[data-turning="true"] .zine-page::after {
+    transition: none;
+  }
 }
 
 /* Merch is a cut-out: no box, no shadow, the whole garment shown. */
@@ -1691,30 +2038,32 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
    tagline and its gap) and the hero ends so the tagline is as far from the
    cards as from the directory (.launches, 10rem padding on top). */
 .hero:has(> .hero-grid[data-layout="media"]) {
-  --grid-top: 30.4rem;
-  --media-top: 26.4rem;
-  --media-scale: 0.92;
-  /* The lowest card's bottom (merch), below --grid-top, from mediaShowcase:
-     66.625rem at full size, so the hero grows and shrinks with the cards. */
-  --media-height: calc(66.625rem * var(--media-scale));
-  --tagline-gap: 14rem;
+  --grid-top: 26rem;
+  --media-top: 22rem;
+  --media-scale: 1.2;
+  /* From --grid-top to just past the lowest card (the polaroid, which ends
+     about 54rem down at full size, from mediaShowcase), with some room under
+     it, so the hero grows and shrinks with the cards. */
+  --media-height: calc(60rem * var(--media-scale));
+  --tagline-gap: 9rem; /* the stage has room of its own above and below the text */
   --tagline-below-size: 2.2rem;
-  /* The framed image under it, the grid's full width, or narrower if that
-     wouldn't fit on the screen with room around it (its frame is 16:10). */
-  --tagline-media-width: min(var(--grid-width), calc((100svh - 16rem) * 1.6));
-  --tagline-media-height: calc(var(--tagline-media-width) * 10 / 16);
-  /* The scroll it stays pinned for while the words come in (Tagline.tsx),
-     set to 0 once it has played. */
-  --tagline-scroll: 140svh;
-  --tagline-below-height: calc(var(--tagline-media-height) + var(--tagline-scroll));
+  /* The stage the images are scattered over, the grid's width and 58 units
+     tall. A unit is a rem, or less if the stage wouldn't fit on the screen. */
+  --tagline-unit: min(1rem, calc((100svh - 14rem) / 58));
+  --tagline-stage-height: calc(58 * var(--tagline-unit));
+  /* The scroll it stays pinned for while the words and images come and go
+     (Tagline.tsx), 150svh of it to spare for a quick scroll. Cut down once it
+     has played, then set to 0. */
+  --tagline-scroll: 370svh;
+  --tagline-below-height: calc(var(--tagline-stage-height) + var(--tagline-scroll));
   --tagline-below-top: calc(var(--grid-top) + var(--media-height) + var(--tagline-gap));
   /* + 0.2rem for the 2px .launches tucks under the hero. */
   --hero-height: calc(var(--tagline-below-top) + var(--tagline-below-height) + var(--tagline-gap) - 10rem + 0.2rem);
 }
 
 /* Under the cards: a tall track (Tagline.tsx scrolls through it) holding the
-   framed image, the grid's full width, pinned in the middle of the screen,
-   with the three lines (broken in Tagline.tsx) centred over the picture. */
+   stage, pinned in the middle of the screen: the three lines in its middle, in
+   blue, and small framed images scattered around them. */
 .tagline-below {
   position: absolute;
   /* In front of the cloud bank along the hero's bottom (.front-clouds). */
@@ -1727,42 +2076,77 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
 
 .tagline-below-pin {
   position: sticky;
-  top: calc((100svh - var(--tagline-media-height)) / 2);
-  width: var(--tagline-media-width);
-  height: var(--tagline-media-height);
-  margin: 0 auto;
-}
-
-.tagline-below-media,
-.tagline-below-media .post-cover {
-  height: 100%;
-  margin: 0;
-}
-
-.tagline-below-media .post-cover {
-  aspect-ratio: auto;
-}
-
-/* A soft shade over the middle of the picture, coming in with it, so the
-   white text reads on light pictures too. */
-.tagline-below-media {
-  position: relative;
-}
-
-.tagline-below-media::after {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset: 0.865rem 0.865rem 2.706rem; /* the picture: .post-cover's ring and chin */
-  border-radius: 1.2rem;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.32), transparent);
+  top: calc((100svh - var(--tagline-stage-height)) / 2);
+  height: var(--tagline-stage-height);
+  /* The images are only to look at; the page under them stays clickable. */
   pointer-events: none;
 }
 
-/* Over the picture (not its caption strip), in white. */
+/* Pinning and letting go. Pinning, it slows to a stop over --catch px either
+   side of its spot. Letting go: instead of going from still to the scroll's speed at once, it
+   picks up over --release px either side of where it would have, easing off a
+   little early and ending up just where it would be. Driven by the scroll, so
+   it's exactly in step with it; browsers without that just let go. */
+@supports (animation-timeline: view()) {
+  .tagline-below {
+    view-timeline: --tagline block;
+  }
+
+  .tagline-below[data-catch] .tagline-below-pin {
+    /* Where the track's top reaches the pin's, the middle of the animation. */
+    --pins: calc((100svh + var(--tagline-stage-height)) / 2);
+    animation: tagline-catch linear both;
+    animation-timeline: --tagline;
+    animation-range: entry calc(var(--pins) - var(--catch)) entry calc(var(--pins) + var(--catch));
+  }
+
+  .tagline-below[data-release] .tagline-below-pin {
+    /* Where the track's end reaches the pin's, the middle of the animation. */
+    --let-go: calc((100svh + var(--tagline-stage-height)) / 2);
+    animation:
+      tagline-catch linear both,
+      tagline-release linear both;
+    animation-timeline: --tagline, --tagline;
+    animation-range:
+      entry calc(var(--pins) - var(--catch)) entry calc(var(--pins) + var(--catch)),
+      exit calc(100% - var(--let-go) - var(--release)) exit calc(100% - var(--let-go) + var(--release));
+  }
+}
+
+/* Together, two halves of a parabola: slowing down evenly from 1 to 0, or
+   speeding up from 0 to 1. One moves it by transform and the other by
+   translate, so they add up where they overlap. */
+@keyframes tagline-catch {
+  from {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 0.3333);
+  }
+  50% {
+    transform: translateY(calc(var(--catch) / 4));
+    animation-timing-function: cubic-bezier(0.3333, 0.6667, 0.6667, 1);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes tagline-release {
+  from {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 0.3333);
+  }
+  50% {
+    translate: 0 calc(var(--release) / -4);
+    animation-timing-function: cubic-bezier(0.3333, 0.6667, 0.6667, 1);
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
 .tagline-below-text {
   position: absolute;
-  inset: 0.865rem 0.865rem 2.706rem;
+  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1773,47 +2157,245 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   letter-spacing: -0.026rem;
   line-height: 1.15;
   text-align: center;
-  color: #fff;
-  text-shadow: 0 0.2604rem 0.612rem rgba(0, 0, 0, 0.3);
-  pointer-events: none;
+  color: var(--blue);
 }
 
-/* The image and each piece of the text (the first line, each word, the last
-   line) come in as the scroll runs: Tagline.tsx sets --r from 0 to 1 on each,
-   every frame, so they follow the scroll rather than play on their own. */
-.tagline-line {
+/* Placed by its middle, from the middle of the stage (the spots are in
+   Tagline.tsx). A container, since the frames size their insides off it. */
+.tagline-asset {
+  --u: var(--tagline-unit);
+  position: absolute;
+  left: calc(50% + var(--x) * var(--u));
+  top: calc(50% + var(--y) * var(--u));
+  width: calc(var(--w) * var(--u));
+  container-type: inline-size;
+}
+
+/* A square cut-out: narrower, so it's no taller than the rest. */
+.tagline-asset[data-frame="merch"] {
+  width: calc(var(--w) * 0.7 * var(--u));
+}
+
+/* The captions and the image frame shrink with the asset, so they're sized off
+   its width too (the blog's frame is about 5cqw to a rem at this size). */
+.tagline-asset .media-year {
   display: block;
+  max-width: 66cqw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 5cqw;
+  letter-spacing: -0.05cqw;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
-.tagline-word {
-  display: inline-block;
+.tagline-asset .media-frame {
+  --year: #8f979c;
 }
 
-.tagline-below-media,
+.tagline-asset .media-frame-site {
+  --year: #0089c8;
+}
+
+.tagline-asset .post-cover {
+  --ring: 3.15cqw;
+  --chin: 9.9cqw;
+  --tuck: 0.5cqw;
+  margin: 0;
+  border-radius: 4cqw;
+}
+
+.tagline-asset .post-cover img {
+  border-radius: 4.7cqw;
+}
+
+.tagline-asset .post-cover::after {
+  border-width: 8cqw 8cqw 14.6cqw;
+  border-image-width: 8cqw 8cqw 14.6cqw;
+}
+
+.tagline-asset .post-cover figcaption {
+  padding: 0 5cqw;
+  font-size: 5cqw;
+}
+
+/* Tagline.tsx sets data-shown on each piece of the text (the first line, each
+   word, the last line) and each image when the scroll gets to it; from there
+   they play on their own time, so they never stop halfway. The images pop,
+   one just after another, and pop out quicker, all together. */
 .tagline-piece {
-  --r: 0;
-  opacity: var(--r);
-  filter: blur(calc((1 - var(--r)) * 0.8rem));
-  translate: 0 calc((1 - var(--r)) * 0.8rem);
+  opacity: 0;
+  translate: 0 0.8rem;
+  color: #a8a8a8;
+  transition:
+    opacity 160ms var(--ease-out),
+    translate 160ms var(--ease-out),
+    color 500ms ease-in-out;
 }
 
-.tagline-below-media {
-  filter: blur(calc((1 - var(--r)) * 1.2rem));
-  translate: 0 calc((1 - var(--r)) * 3rem);
-  scale: calc(0.96 + 0.04 * var(--r));
+.tagline-piece[data-shown] {
+  opacity: 1;
+  translate: none;
+  transition-duration: 280ms, 280ms, 500ms;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tagline-below-media,
-  .tagline-piece {
-    filter: none;
-    translate: none;
-    scale: none;
+/* Blue while it's this word's turn, and all of it at the end. */
+.tagline-piece[data-lit] {
+  color: var(--blue);
+}
+
+/* While the light turns it all blue (shineText in lib/shine.ts, which sizes and
+   slides this): blue behind, then the logo's holographic colors, a thin glint
+   trailing the wide band, and the color each piece had ahead. The colors are
+   deeper than the logo's, to show on white. */
+.tagline-piece[data-shine] {
+  /* Room for the descenders, without moving anything. */
+  padding-block: 0.15em;
+  margin-block: -0.15em;
+  background-image: linear-gradient(
+    115deg,
+    var(--blue) 38%,
+    #a6e6ff 40%,
+    var(--blue) 42%,
+    var(--blue) 45%,
+    #5fe0c4 48.5%,
+    #ffd76a 51.5%,
+    #ff9ad6 55%,
+    #b79cff 58.5%,
+    var(--shine-from, #a8a8a8) 62%
+  );
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.tagline-asset {
+  translate: -50% -50%;
+  opacity: 0;
+  scale: 0.7;
+  transition:
+    opacity 120ms ease-out,
+    scale 160ms ease-out;
+}
+
+.tagline-asset[data-shown] {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity 100ms ease-out,
+    scale 420ms var(--ease-spring);
+  transition-delay: calc(var(--order) * 55ms);
+}
+
+/* Skipped past (lib/taglineSkip.ts): all there at once. */
+.tagline-below-pin[data-instant] :is(.tagline-piece, .tagline-asset, .tagline-logo) {
+  transition: none;
+}
+
+/* The pattern behind the images: one word's logo here and there on a grid, or
+   the last line's two. Placed like the images, each coming in after its --delay and
+   fainter near it (--fade). */
+.tagline-logo {
+  --u: var(--tagline-unit);
+  position: absolute;
+  left: calc(50% + var(--x) * var(--u));
+  top: calc(50% + var(--y) * var(--u));
+  width: calc(var(--w) * var(--u));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  opacity: 0;
+  scale: 0.5;
+  transition:
+    opacity 120ms ease-out,
+    scale 160ms ease-out;
+}
+
+/* The halftone prints: 26 dots across (scripts/halftone-logos.mjs), spaced like
+   the about page's unicorn (2px, less on phones), to the half px, so they're all alike
+   on sharp screens. A bit bigger than the others, to show the dots. */
+.tagline-logo[data-halftone] {
+  --print: calc(var(--w) * 1.28 * var(--u));
+  width: var(--print);
+}
+
+@supports (width: round(1px, 1px)) {
+  .tagline-logo[data-halftone] {
+    width: calc(26 * max(1.5px, round(var(--print) / 26, 0.5px)));
   }
 }
 
+.tagline-pattern[data-shown] .tagline-logo {
+  opacity: var(--fade);
+  scale: 1;
+  transition:
+    opacity 100ms ease-out,
+    scale 420ms var(--ease-spring);
+  transition-delay: var(--delay);
+}
 
+/* Any fainter and the dots blur into a tint. */
+.tagline-pattern[data-shown] .tagline-logo[data-halftone] {
+  opacity: max(var(--fade), 0.75);
+}
 
+/* The last line's drift as the tagline comes and goes, by the scroll itself, as
+   its pinning and letting go are (.tagline-below-pin): from a screen before it
+   pins, and to a screen after it lets go. One's on the logo, by transform, and
+   the other on the image in it, so they add up. That one's by translate: the
+   image's transform is what scales it down to size (see .site-logo img). */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .tagline-pattern:last-child[data-shown] :is(.tagline-logo, .tagline-logo img) {
+      --middle: calc((100svh + var(--tagline-stage-height)) / 2);
+      animation: tagline-drift-in linear both;
+      animation-timeline: --tagline;
+      animation-range: entry calc(var(--middle) - 100svh) entry var(--middle);
+    }
+
+    .tagline-pattern:last-child[data-shown] .tagline-logo img {
+      animation-name: tagline-drift-out;
+      animation-range: exit calc(100% - var(--middle)) exit calc(100% - var(--middle) + 100svh);
+    }
+  }
+}
+
+@keyframes tagline-drift-in {
+  from {
+    transform: translateY(calc(var(--depth) * -100svh));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes tagline-drift-out {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(var(--depth) * 100svh);
+  }
+}
+
+.tagline-logo[data-only="phone"] {
+  display: none;
+}
+
+.tagline-asset[data-only="phone"] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tagline-piece {
+    translate: none;
+  }
+
+  .tagline-asset,
+  .tagline-logo {
+    scale: none;
+  }
+}
 
 @keyframes media-tags-in {
   from {
@@ -1850,12 +2432,16 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
     break-inside: avoid;
   }
 
-  /* No tagline under the logo here, so the cards come up by its height and
-     gap. The tagline under them sits --tagline-gap from the last card and
+  /* The first card runs the full width, so the other four pair up under it. */
+  .media-card:first-child {
+    column-span: all;
+  }
+
+  /* Only the social buttons between the logo and the cards here. The tagline under them sits --tagline-gap from the last card and
      from the directory's table. */
   .hero:has(> .hero-grid[data-layout="media"]) {
     --tagline-gap: 7.2rem;
-    padding-top: 22.8rem;
+    padding-top: 21rem;
     padding-bottom: 0.2rem; /* the 2px .launches tucks under */
   }
 
@@ -1872,13 +2458,39 @@ html[data-riso="assets"] :is(.site-logo img, .social img) {
   }
 
   .hero:has(> .hero-grid[data-layout="media"]) {
-    --tagline-media-width: calc(100vw - 2.8rem);
-    --tagline-scroll: 110svh;
+    --tagline-below-size: 1.7rem;
+    --tagline-scroll: 330svh;
   }
 
   .tagline-below-text {
-    font-size: 1.7rem;
     letter-spacing: -0.017rem;
+  }
+
+  /* Smaller, and more of them, in the space above and below the text. */
+  .tagline-asset,
+  .tagline-asset[data-only="phone"] {
+    display: block;
+    left: calc(50% + var(--phone-x) * var(--u));
+    top: calc(50% + var(--phone-y) * var(--u));
+    width: calc(12 * var(--u));
+  }
+
+  .tagline-asset[data-only="desktop"],
+  .tagline-logo[data-only="desktop"] {
+    display: none;
+  }
+
+  .tagline-logo[data-only="phone"] {
+    display: block;
+  }
+
+  .tagline-asset[data-frame="merch"] {
+    width: calc(9 * var(--u));
+  }
+
+  .tagline-asset .media-year,
+  .tagline-asset .post-cover figcaption {
+    font-size: 7cqw;
   }
 
   .media-label .tag,
@@ -1987,14 +2599,15 @@ html.intro-lock body {
   padding-bottom: 6rem;
 }
 
-/* The list sits on the page grid (--grid-* in :root): the logo takes column 1,
-   and everything else lines up on the columns after it (--indent is where
-   column 2 starts). */
+/* Wider than the page grid (--grid-* in :root) by a column on each side. The
+   logo sits in a narrow slot on the left (--indent is where the name starts),
+   and everything else lines up on 9 equal columns after it. */
 .launches-table {
-  --col: var(--grid-col);
+  --table-width: calc(var(--grid-width) + 2 * (var(--grid-col) + var(--grid-gutter))); /* 119.6rem */
   --gutter: var(--grid-gutter);
-  --indent: calc(var(--col) + var(--gutter));
-  width: var(--grid-width);
+  --indent: 4.8rem;
+  --col: calc((var(--table-width) - var(--indent) - 8 * var(--gutter)) / 9);
+  width: var(--table-width);
   margin: 0 auto;
   font-family: "Repro Mono", ui-monospace, monospace;
 }
@@ -2079,10 +2692,10 @@ html.intro-lock body {
   width: 100%;
   padding-top: 1.7624rem;
   padding-bottom: 1.7624rem;
-  /* After the logo's column, the other 7: name (2), type (2), founder (2),
-     launch month (1). */
+  /* After the logo, 9 columns: name (2), type (2), founder (2), first
+     backer (2), launch month (1). */
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   column-gap: var(--gutter);
   align-items: center;
   text-align: left;
@@ -2115,14 +2728,16 @@ html.intro-lock body {
 
 .launch-name,
 .launch-type,
-.launch-founder {
+.launch-founder,
+.launch-backer {
   grid-column: span 2;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .launch-type,
-.launch-founder {
+.launch-founder,
+.launch-backer {
   color: #a3a3a3;
 }
 
@@ -2134,12 +2749,13 @@ html.intro-lock body {
 .launch-name,
 .launch-type,
 .launch-founder,
+.launch-backer,
 .launch-date {
   transition: color 200ms ease;
 }
 
 /* An open row's heading is all blue. */
-.launch-row[data-open="true"] :is(.launch-name, .launch-type, .launch-founder) {
+.launch-row[data-open="true"] :is(.launch-name, .launch-type, .launch-founder, .launch-backer) {
   color: var(--blue);
 }
 
@@ -2165,10 +2781,9 @@ html.intro-lock body {
   display: flex;
   gap: 1.5919rem;
   position: relative; /* tiles measure their offsetLeft from here */
-  padding: 2rem 0 2rem;
+  padding: 2rem 0 2rem var(--indent); /* the first image starts under the row's name */
   margin-top: -0.8rem; /* that top band is clipped by .launch-strip, and fully masked out anyway */
-  /* Read by Launches.tsx: where the first image starts, and the edge zone. */
-  scroll-padding-left: var(--indent);
+  /* Read by Launches.tsx: the edge zone. */
   scroll-padding-right: var(--edge);
   overflow-x: auto;
   overflow-y: hidden;
@@ -2181,12 +2796,14 @@ html.intro-lock body {
   display: none;
 }
 
-/* The strip loops endlessly (Launches.tsx, useCarousel), so there are always
-   more images past both edges. Images going into an edge stretch and blur
+/* Images going into an edge with more past it stretch and blur
    (EDGE_PULL in Launches.tsx); on top of that, each edge fades out and blurs
    whatever is behind it. */
 .launch-tiles-wrap {
-  --edge: 12rem; /* how far in the stretch, blur and fade reach */
+  --edge: 12rem; /* how far in the stretch, blur and fade reach, at most */
+  /* Each side's reach now, set by Launches.tsx: 0 with the strip at that end. */
+  --edge-left: 0px;
+  --edge-right: var(--edge);
   --edge-blur: 1.2rem;
   --edge-ramp: 1.2rem; /* the blur fades out above and below the tiles over this */
   position: relative;
@@ -2203,7 +2820,7 @@ html.intro-lock body {
    being cut off at the strip's top and bottom. */
 .launch-tiles {
   mask-image:
-    linear-gradient(to right, transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent),
+    linear-gradient(to right, transparent, #000 var(--edge-left), #000 calc(100% - var(--edge-right)), transparent),
     linear-gradient(to bottom, transparent 0.8rem, #000 2rem, #000 calc(100% - 2rem), transparent);
   mask-composite: intersect;
 }
@@ -2214,7 +2831,6 @@ html.intro-lock body {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: var(--edge);
   pointer-events: none;
   -webkit-backdrop-filter: blur(var(--edge-blur));
   backdrop-filter: blur(var(--edge-blur));
@@ -2231,11 +2847,13 @@ html.intro-lock body {
 
 .launch-edge[data-side="left"] {
   left: 0;
+  width: var(--edge-left);
   --horizontal: linear-gradient(to right, #000, transparent);
 }
 
 .launch-edge[data-side="right"] {
   right: 0;
+  width: var(--edge-right);
   --horizontal: linear-gradient(to left, #000, transparent);
 }
 
@@ -2251,18 +2869,63 @@ html.intro-lock body {
 
 .launch-tile {
   flex: none;
-  height: 19.6092rem;
+  height: 28rem;
+  position: relative; /* .launch-loading fills it */
   border-radius: 1.9rem;
   background: #d9d9d9;
   overflow: hidden;
 }
 
-/* The blurb, then narrower columns to its right, on the same grid: the blurb
-   across columns 2-4, who backed the company in 5, its launch post in 6 and
-   its website across 7-8. */
+/* In place of an image or video, in the strip or clicked open, until it's
+   loaded (Loading in Launches.tsx): a wave of halftone dots in its shape, on the
+   page's white. */
+.launch-loading {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  color: var(--blue); /* the dots */
+  pointer-events: none;
+  transition: opacity 300ms ease;
+}
+
+.launch-loading[data-done] {
+  opacity: 0;
+}
+
+/* Until then the file itself stays hidden, so it doesn't draw in under the dots. */
+.launch-tile:has(> .launch-loading:not([data-done])) {
+  background: none;
+}
+
+:is(.launch-tile, .launch-zoom-media) > :is(img, video) {
+  transition: opacity 300ms ease;
+}
+
+:is(.launch-tile, .launch-zoom-media):has(> .launch-loading:not([data-done])) > :is(img, video) {
+  opacity: 0;
+}
+
+/* Waits a moment, so a quick load doesn't flash it. */
+.launch-loading-dots {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit; /* DotWave reads it to round its corners */
+  animation: loading-in 240ms ease 200ms backwards;
+}
+
+@keyframes loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The blurb, then narrower columns to its right, on the heading's 9 columns:
+   the blurb across 1-4 (under name and type), who backed the company across 5-6
+   (under founder), its launch post in 7 and its website across 8-9. */
 .launch-about {
   display: grid;
-  grid-template-columns: calc(3 * var(--col) + 2 * var(--gutter)) var(--col) minmax(0, 1fr);
+  grid-template-columns: calc(4 * var(--col) + 3 * var(--gutter)) calc(2 * var(--col) + var(--gutter)) minmax(0, 1fr);
   column-gap: var(--gutter);
   align-items: start;
   padding-left: var(--indent);
@@ -2302,7 +2965,7 @@ html.intro-lock body {
   white-space: nowrap;
 }
 
-/* Launch, then Website to its right (columns 6 and 7-8). */
+/* Launch, then Website to its right (columns 7 and 8-9). */
 .launch-links {
   display: grid;
   grid-template-columns: var(--col) minmax(0, 1fr);
@@ -2380,19 +3043,27 @@ html.intro-lock body {
   margin: 0;
   padding: 1.2rem var(--indent) 2.4rem;
   cursor: zoom-out;
-  animation: zoom-in 420ms var(--ease-out);
 }
 
 .launch-zoom-media {
   display: block;
   width: 100%;
+  aspect-ratio: var(--aspect); /* its shape, set in Launches.tsx before it loads */
+  animation: zoom-in 420ms var(--ease-out);
   max-height: 80vh;
-  object-fit: contain;
+  position: relative;
+  overflow: hidden;
   border-radius: 1.9rem;
 }
 
-/* A gray tile opened: the same gray, in the tile's shape (aspect-ratio is set
-   in Launches.tsx). */
+.launch-zoom-media :is(img, video) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* A gray tile opened. */
 .launch-zoom-placeholder {
   background: #d9d9d9;
 }
@@ -2405,6 +3076,7 @@ html.intro-lock body {
   justify-content: space-between;
   gap: 1.6rem;
   margin-top: 1.1rem;
+  animation: zoom-side-in 420ms var(--ease-out); /* only fades, so it holds its place */
 }
 
 .launch-zoom-back {
@@ -2435,19 +3107,25 @@ html.intro-lock body {
      the column starts level with the image's top. */
   .launch-zoom {
     display: grid;
-    grid-template-columns: minmax(0, max-content) minmax(16rem, 1fr);
-    column-gap: 4.4rem;
+    --zoom-gap: 4.4rem;
+    /* The widest an image or video gets: across the heading's first 6 columns,
+       so the back button and caption line up with column 7 (Launch) at most. */
+    --zoom-width: calc(6 * (var(--col) + var(--gutter)) - var(--zoom-gap));
+    grid-template-columns: fit-content(var(--zoom-width)) minmax(16rem, 1fr);
+    column-gap: var(--zoom-gap);
     align-items: start;
   }
 
   .launch-zoom-media {
-    width: auto;
-    max-width: 100%;
+    /* Its own width, or as wide as its shape gets within the max-height, up to
+       the cap. Worked out here rather than left to the file, so it's right
+       before that loads. */
+    width: min(var(--natural, 100vw), 80vh * var(--aspect), var(--zoom-width));
   }
 
-  /* No picture to size it: it takes a height, and its width from its shape. */
+  /* No picture to size it, so it's drawn 44rem tall. */
   .launch-zoom-placeholder {
-    height: min(80vh, 44rem);
+    --natural: calc(44rem * var(--aspect));
   }
 
   .launch-zoom-side {
@@ -2470,6 +3148,12 @@ html.intro-lock body {
   letter-spacing: -0.0132rem;
   line-height: 1.2;
   color: var(--blue);
+}
+
+@keyframes zoom-side-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes zoom-in {
@@ -2501,7 +3185,8 @@ html.intro-lock body {
     animation: none;
   }
 
-  .launch-zoom {
+  .launch-zoom-media,
+  .launch-zoom-side {
     animation: none;
   }
 
@@ -2577,8 +3262,7 @@ html.intro-lock body {
   top: calc(100% - var(--clouds-height));
 }
 
-/* Lined up with the directory's table: the mark on its left edge, the
-   sign-off on its right. */
+/* On the page grid: the mark on its left edge, the sign-off on its right. */
 .footer-content {
   position: relative;
   z-index: 1;
@@ -2669,9 +3353,8 @@ html.intro-lock body {
   /* The landing sits 2rem higher than it did; the logo's start in Logo.tsx
      (PHONE.start) moves with it. */
   :root {
-    --content-top: 18.2rem;
+    --content-top: 22.6rem;
     --social-unit: calc(3.6rem / 49);
-    --socials-gap: 2rem;
     --tagline-height: 3.7rem; /* two lines */
     /* Follows the lower logo and tagline, so the white text stays on the blue. */
     --clouds-top: 22rem;
@@ -2688,9 +3371,31 @@ html.intro-lock body {
   }
 
   .site-logo {
-    width: 20rem;
-    height: 8.526rem;
-    margin-left: -10rem;
+    width: 24rem;
+    height: 10.231rem;
+    margin-left: -12rem;
+    transform: translate3d(0, 6.7rem, 0);
+  }
+
+  .site-logo[data-compact] {
+    transform: translate3d(0, 1.2rem, 0) scale(0.4667);
+  }
+
+  /* The menu runs along the bottom here and leaves no room beside it, so the
+     social buttons sit under the logo instead, and scroll away with the page. */
+  .socials {
+    display: none;
+  }
+
+  .socials-hero {
+    position: absolute;
+    z-index: 1;
+    display: flex;
+    top: 18.8rem;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
   }
 
   .tagline {
@@ -2826,7 +3531,7 @@ html.intro-lock body {
     width: 100%;
   }
 
-  /* Phones keep the name and month in the heading; type and founder drop out. */
+  /* Phones keep the name and month in the heading; type, founder and backer drop out. */
   .launch-head {
     grid-template-columns: minmax(0, 1fr) auto;
     padding-left: 5.8rem;
@@ -2838,7 +3543,8 @@ html.intro-lock body {
   }
 
   .launch-type,
-  .launch-founder {
+  .launch-founder,
+  .launch-backer {
     display: none;
   }
 
@@ -2847,13 +3553,16 @@ html.intro-lock body {
   }
 
   .launch-tiles {
-    scroll-padding-left: 5.8rem;
+    padding-left: 5.8rem;
     gap: 0.8rem;
   }
 
   .launch-tile {
-    height: 12rem;
-    max-width: 18rem;
+    height: 17rem;
+  }
+
+  .launch-tile:not([data-media]) {
+    max-width: 25.5rem;
   }
 
   .launch-zoom {
@@ -2901,12 +3610,30 @@ html[data-route="entering"] :is(.hero > :not(.sky-slot, .top-clouds), .launches-
   transition: none;
 }
 
+/* Quicker to and from the blog's list and the about page (LEAVE_WAVES in lib/route.ts). */
+html[data-route="leaving"] .page-body:is(.about, .blog),
+html[data-route="leaving"][data-sky="waves"] :is(.hero > :not(.sky-slot, .top-clouds), .launches-table, .page-header-content, .page-body, .post-contents) {
+  transition-duration: 140ms;
+}
+
 /* The page body comes in just after its title. */
 html[data-route="entered"] .page-body {
   transition-delay: 90ms;
 }
 
+/* The landing page's cards and buttons pop in instead (popHero in lib/intro.ts). */
+html:is([data-route="entering"], [data-route="entered"]) .hero > :is(.hero-grid, .socials-hero):not(.sky-slot) {
+  opacity: 1;
+  filter: none;
+  transition: none;
+}
+
 /* The logo grows or shrinks to where the new page wants it. */
 html[data-route] .site-logo {
   transition: transform 700ms var(--ease-out);
+}
+
+/* Back from the 404 page, which hides them. */
+html[data-route] .balloon img {
+  transition: opacity 600ms ease-out;
 }

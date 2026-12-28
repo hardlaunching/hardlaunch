@@ -24,3 +24,47 @@ export function shineLogo(delay = 0): Animation[] {
     ),
   );
 }
+
+// The same light crossing a few pieces of text as if they were one block,
+// turning them blue as it goes: ahead of it each piece keeps the color it had.
+// The light itself is [data-shine] in styles.css. Returns a function that cuts
+// it short. The pieces should already be set to the color they end up.
+const TEXT_DURATION = 2800;
+
+export function shineText(pieces: HTMLElement[], colors: string[]): () => void {
+  if (!pieces.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
+  pieces.forEach((piece) => piece.setAttribute("data-shine", ""));
+  // offsetLeft and so on, so a piece still sliding into place counts as there.
+  const boxes = pieces.map((el) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }));
+  const left = Math.min(...boxes.map((b) => b.x));
+  const top = Math.min(...boxes.map((b) => b.y));
+  const width = Math.max(...boxes.map((b) => b.x + b.w)) - left;
+  const height = Math.max(...boxes.map((b) => b.y + b.h)) - top;
+
+  const animations = pieces.map((piece, i) => {
+    const x = left - boxes[i].x;
+    const y = top - boxes[i].y;
+    piece.style.setProperty("--shine-from", colors[i]);
+    // Three blocks wide: blue, the light, then the old color. It slides from
+    // showing its last third to showing its first.
+    piece.style.backgroundSize = `${width * 3}px ${height}px`;
+    return piece.animate(
+      { backgroundPosition: [`${x - width * 2}px ${y}px`, `${x}px ${y}px`] },
+      { duration: TEXT_DURATION, easing: EASING, fill: "both" },
+    );
+  });
+
+  let ended = false;
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    pieces.forEach((piece, i) => {
+      piece.removeAttribute("data-shine");
+      piece.style.removeProperty("--shine-from");
+      piece.style.removeProperty("background-size");
+      animations[i].cancel();
+    });
+  };
+  Promise.all(animations.map((animation) => animation.finished)).then(end, end);
+  return end;
+}

@@ -24,6 +24,8 @@ export function TopBlur() {
       // This scales the blur itself: fading the band's opacity instead would cut
       // its backdrop blur off from the page under it, blurring nothing.
       el.style.setProperty("--strength", (t * t * (3 - 2 * t)).toFixed(3));
+      // A blur of nothing still costs four passes over the page every frame.
+      el.style.visibility = t > 0 ? "" : "hidden";
     };
     const request = () => {
       frame ||= requestAnimationFrame(apply);

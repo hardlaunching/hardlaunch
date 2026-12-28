@@ -23,12 +23,14 @@ function stateFor(target: EventTarget | null): CursorState {
   if (target.closest('[aria-disabled="true"]')) return "arrow";
   const nav = target.closest<HTMLElement>(".media-nav");
   if (nav) return nav.dataset.dir === "prev" ? "prev" : "next";
+  // The about page's polaroids and stickers drag from anywhere on them.
+  if (target.closest(".about-drag")) return "open";
   // The rest of a media card's image doesn't drag it.
   if (target.closest(".media-screen")) return "arrow";
-  if (target.closest(".balloon, .media-card[data-draggable] .media-drag")) return "open";
+  if (target.closest(".balloon, .media-card[data-draggable] .media-drag, [data-grab='true']")) return "open";
   // A directory strip: grabbed while dragged sideways, and each image opens.
   if (target.closest(".launch-tiles[data-dragging]")) return "grab";
-  if (target.closest("a, button, .launch-tile[data-zoomable]")) return "point";
+  if (target.closest("a, button, .launch-tile[data-zoomable], [data-cursor='point']")) return "point";
   return "arrow";
 }
 

@@ -7,5 +7,5 @@ import { DialRoot } from "dialkit";
 import "dialkit/styles.css";
 
 export default function DevDials() {
-  return <DialRoot position="bottom-right" />;
+  return <DialRoot position="bottom-left" defaultOpen={false} />;
 }
