@@ -4,7 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperti
 import { TAGLINE_WORDS, type TaglineAsset } from "../data/tagline";
 import { useIntroRevealed } from "../lib/intro";
 import { shineText } from "../lib/shine";
-import { onSkipTagline } from "../lib/taglineSkip";
+import { onSkipTagline, skipTagline } from "../lib/taglineSkip";
 import { TOUCH } from "../lib/touch";
 import { CoverFrame } from "./CoverFrame";
 
@@ -213,8 +213,9 @@ function popped(cells: Cell[], seed: number): (Cell & { delay: number })[] {
 // length or moves by itself: that fights a finger's scroll. The first swipe to get
 // here comes to rest with the tagline in the middle of the screen, by the
 // browser's own scroll snapping (html[data-tagline-snap] in styles.css), and it
-// plays by the clock from when it's in view (TOUCH_STEPS). The next swipe goes on
-// freely, whether it's done or not.
+// plays by the clock from when it's in view (TOUCH_STEPS). Until it's done the page
+// ends right there (hold), so there's nowhere further to scroll, however hard the
+// swipe. The rest then goes back under it, out of sight, which moves nothing.
 const STILL = 160; // ms without scrolling that count as stopped
 const FIRST_AT = 0.85;
 const WORDS_END = 0.62;
@@ -234,6 +235,7 @@ const TOUCH_LEAD = 350; // from the first line to the first word
 const TOUCH_WORD = 700; // how long a word's images are up
 const TOUCH_GAP = 110; // from those going to the next word
 const TOUCH_LAST = 320; // from the last images going to the last line, for a breath before it
+const TOUCH_HOLD = 500; // from the last line coming in to the page being free to go on
 const TOUCH_SHINE = 2400; // the light over the last line, a little quicker than on desktop
 // What it goes through there: each `t` (see above), and how long after the one before.
 const TOUCH_STEPS = [
@@ -242,6 +244,7 @@ const TOUCH_STEPS = [
     { t: (w + LEAVE) * TURN, after: TOUCH_WORD },
   ]),
   { t: LAST_AT, after: TOUCH_LAST },
+  { t: 1, after: TOUCH_HOLD },
 ];
 // The last line's shapes take the browser a moment to draw, which would hold up the
 // light. So they're drawn ahead, unseen, this long after this step: a word's images
@@ -430,8 +433,32 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
         window.clearTimeout(timer);
         timer = 0;
       };
+      // Ends the page with the tagline in the middle of the screen, cutting off what's
+      // below it on <main>, which outlives this page, and setting the footer aside.
+      const main = el.closest("main");
+      const footer = document.querySelector(".site-footer");
+      let held = false;
+      const measure = () => {
+        if (!main || !held) return;
+        const { top, height } = box.getBoundingClientRect();
+        const middle = Math.round(top + height / 2 - main.getBoundingClientRect().top);
+        main.style.setProperty("--held", `${middle}px`);
+      };
+      const hold = (on: boolean) => {
+        held = on;
+        measure();
+        main?.toggleAttribute("data-held", on);
+        footer?.toggleAttribute("data-held", on);
+      };
+      const resized = new ResizeObserver(measure);
+      resized.observe(hero);
+      // Something below it reached another way (a keyboard, a screen reader).
+      const onFocus = (e: FocusEvent) => {
+        if (held && (e.target as Element).closest(".launches, .site-footer")) skipTagline();
+      };
       const end = () => {
         pause();
+        hold(false);
         played.current = true;
         if (!skipped.current) playedOnce = true;
       };
@@ -487,13 +514,30 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
           step = 0;
           draw(false, 0);
         }
-        if (!played.current) snap(true);
+        if (!played.current) {
+          snap(true);
+          hold(true);
+        }
       });
-      // Once it's playing, the next touch is free to go anywhere (with a mouse, once
-      // it's done, as a wheel's own momentum looks like the next scroll). Not as it
-      // ends: the browser goes over the whole page for this, and would hold up the light.
-      const onTouch = () => started && snap(false);
-      const onWheel = () => played.current && snap(false);
+      // Once it's done, the next touch is free to go anywhere. Not as it ends: the
+      // browser goes over the whole page for this, and would hold up the light.
+      const onTouch = () => played.current && snap(false);
+      // While it plays, Safari often drops the click that follows a tap, and the menu
+      // is the way past it. So a tap on a link or button then is clicked from here.
+      let tap = { x: 0, y: 0, at: 0 };
+      const onTapStart = (e: TouchEvent) => {
+        const { clientX: x, clientY: y } = e.touches[0];
+        tap = { x, y, at: e.touches.length > 1 ? 0 : e.timeStamp };
+      };
+      const onTapEnd = (e: TouchEvent) => {
+        if (!timer || !e.cancelable || e.timeStamp - tap.at > 400) return;
+        const { clientX, clientY } = e.changedTouches[0];
+        if (Math.hypot(clientX - tap.x, clientY - tap.y) > 10) return;
+        const target = (e.target as Element).closest<HTMLElement>("a[href], button");
+        if (!target) return;
+        e.preventDefault(); // or it could be clicked twice
+        target.click();
+      };
 
       const release = onSkipTagline(() => {
         if (played.current) return;
@@ -514,20 +558,31 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
         played.current = true;
         drawEnd();
       } else if (played.current) draw(true, 1);
-      else snap(true);
+      else {
+        snap(true);
+        hold(true);
+      }
       reading.observe(line);
       around.observe(box);
       window.addEventListener("touchstart", onTouch, { passive: true });
-      window.addEventListener("wheel", onWheel, { passive: true });
+      window.addEventListener("wheel", onTouch, { passive: true });
+      window.addEventListener("touchstart", onTapStart, { passive: true });
+      window.addEventListener("touchend", onTapEnd, { passive: false });
+      document.addEventListener("focusin", onFocus);
       return () => {
         release();
         pause();
         window.clearTimeout(drawing);
         snap(false);
+        hold(false);
+        resized.disconnect();
         reading.disconnect();
         around.disconnect();
         window.removeEventListener("touchstart", onTouch);
-        window.removeEventListener("wheel", onWheel);
+        window.removeEventListener("wheel", onTouch);
+        window.removeEventListener("touchstart", onTapStart);
+        window.removeEventListener("touchend", onTapEnd);
+        document.removeEventListener("focusin", onFocus);
       };
     }
 
