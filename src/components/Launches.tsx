@@ -21,10 +21,9 @@ const SHOW_TOP = 16;
 // true: any number of rows can be open at once. false: opening one closes the last.
 const MULTIPLE_OPEN: boolean = false;
 
-// On phones the top row, the latest launch, opens by itself, once. It waits until
-// the list is this far (% of the screen's height) from coming into view: early
-// enough to be open by the time it's seen, but not while the top of the page is
-// still loading.
+// The top row, the latest launch, opens by itself, once. It waits until the list is
+// this far (% of the screen's height) from coming into view: early enough to be open
+// by the time it's seen, but not while the top of the page is still loading.
 const AUTO_OPEN_AHEAD = 50;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -582,39 +581,19 @@ export function Launches({ launches }: { launches: Launch[] }) {
   const list = useRef<HTMLUListElement>(null);
   const [openIds, setOpenIds] = useState<string[]>([]);
   const heights = useRef<number[]>(launches.map(() => 0)); // 0 closed, 1 open
-  const held = useRef<string | null>(null); // the row last clicked, which stays put on screen
   const { outline, trackPointer, enterRow, leaveList, followHovered } = useRowOutline();
 
   const show = (id: string) =>
     setOpenIds((current) => (MULTIPLE_OPEN ? [...current.filter((other) => other !== id), id] : [id]));
-  const toggle = (id: string) => {
-    held.current = id;
-    if (openIds.includes(id)) setOpenIds((current) => current.filter((other) => other !== id));
-    else show(id);
-  };
+  const toggle = (id: string) =>
+    openIds.includes(id) ? setOpenIds((current) => current.filter((other) => other !== id)) : show(id);
 
   // Eases each row's image strip toward open or closed.
   useEffect(() => {
     const strips = [...(list.current?.querySelectorAll<HTMLElement>(".launch-strip") ?? [])];
     const targets = launches.map((launch) => (openIds.includes(launch.id) ? 1 : 0));
     const current = heights.current;
-    // The clicked row stays where it is on screen: as a row above it closes, the
-    // page scrolls along by as much. Only by what `change` moved it, so it can still
-    // be scrolled meanwhile. `drift` is what a browser that scrolls in whole px left over.
-    const holdRow = strips.find((_, i) => launches[i].id === held.current)?.parentElement;
-    let drift = 0;
-    const holding = (change: () => void) => {
-      if (!holdRow) return change();
-      const top = () => holdRow.getBoundingClientRect().top;
-      const target = top() - drift;
-      change();
-      const moved = top() - target;
-      if (Math.abs(moved) < 0.01) return;
-      window.scrollBy({ top: moved, behavior: "instant" });
-      drift = top() - target;
-      if (Math.abs(drift) > 1) drift = 0; // the end of the page
-    };
-    const resizeStrips = () => {
+    const write = () => {
       strips.forEach((strip, i) => {
         const full = strip.firstElementChild instanceof HTMLElement ? strip.firstElementChild.offsetHeight : 0;
         strip.style.height = `${(current[i] * full).toFixed(2)}px`;
@@ -622,9 +601,6 @@ export function Launches({ launches }: { launches: Launch[] }) {
         // clicked open or closed (see the ResizeObserver below).
         strip.toggleAttribute("data-settled", current[i] === 1);
       });
-    };
-    const write = () => {
-      holding(resizeStrips);
       followHovered();
     };
     // An open row's content changes height when an image is clicked open or closed.
@@ -674,7 +650,9 @@ export function Launches({ launches }: { launches: Launch[] }) {
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      const blend = 1 - Math.exp(((now - last) / 1000) * -EASE_RATE);
+      // The first frame's time can be from just before `last`. Without the max it would
+      // go backwards, and an open row would jump taller before closing.
+      const blend = 1 - Math.exp((Math.max(0, now - last) / 1000) * -EASE_RATE);
       last = now;
       let settled = true;
       current.forEach((height, i) => {
@@ -710,7 +688,6 @@ export function Launches({ launches }: { launches: Launch[] }) {
         .reduce((sum, row) => sum + (row.querySelector<HTMLElement>(".launch-strip")?.offsetHeight ?? 0), 0);
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const top = rows[index].getBoundingClientRect().top + window.scrollY - lost - SHOW_TOP * rem;
-      held.current = null; // it scrolls there itself
       show(id);
       window.scrollTo({
         top: Math.max(0, top),
@@ -721,7 +698,7 @@ export function Launches({ launches }: { launches: Launch[] }) {
     return () => window.removeEventListener(SHOW_EVENT, onShow);
   }, []);
 
-  // Opens the top row on phones, unless another is already open (a card's
+  // Opens the top row, unless another is already open (a card's
   // label, which gets here by showLaunch).
   useEffect(() => {
     const el = list.current;
@@ -731,7 +708,7 @@ export function Launches({ launches }: { launches: Launch[] }) {
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         near.disconnect();
-        if (matchMedia("(max-width: 899px)").matches) setOpenIds((current) => (current.length ? current : [top]));
+        setOpenIds((current) => (current.length ? current : [top]));
       },
       { rootMargin: `0px 0px ${AUTO_OPEN_AHEAD}% 0px` },
     );
