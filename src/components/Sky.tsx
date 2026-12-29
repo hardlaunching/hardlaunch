@@ -35,6 +35,20 @@ function getHost() {
 const BACKGROUND_LAG = 0.4;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// How far down the page it stops drifting: the same depth on every page, the
+// balloons' field (twice the clouds' depth), so the clouds and balloons keep
+// together everywhere. Kept until a resize: reading styles on every scroll makes
+// the browser work them all out again.
+let depth: number | undefined;
+function driftDepth() {
+  if (depth === undefined) {
+    const style = getComputedStyle(document.documentElement);
+    const solid = parseFloat(style.getPropertyValue("--clouds-solid")) || 58.9;
+    depth = solid * 2 * parseFloat(style.fontSize);
+  }
+  return depth;
+}
+
 function applyParallax() {
   const host = getHost();
   const layer = host.querySelector<HTMLElement>(":scope > .hero-white");
@@ -46,11 +60,7 @@ function applyParallax() {
     layer.style.transform = waves.style.transform = "";
     return;
   }
-  // Stops drifting at the same depth on every page, the balloons' field (twice
-  // the clouds' depth), so the clouds and balloons keep together everywhere.
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const solid = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--clouds-solid")) || 58.9;
-  const scrolled = Math.min(Math.max(window.scrollY, 0), solid * 2 * rem);
+  const scrolled = Math.min(Math.max(window.scrollY, 0), driftDepth());
   layer.style.transform = waves.style.transform = `translate3d(0, ${(scrolled * BACKGROUND_LAG).toFixed(1)}px, 0)`;
 }
 
@@ -121,6 +131,7 @@ export function Sky({ logoRef }: { logoRef: RefObject<HTMLElement | null> }) {
   useEffect(() => {
     let frame = 0;
     const request = () => {
+      depth = undefined;
       frame ||= requestAnimationFrame(() => {
         frame = 0;
         applyParallax();

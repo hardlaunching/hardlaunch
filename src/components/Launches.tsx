@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { tileWidths } from "../data/content";
 import type { Launch, Media } from "../sanity/launches";
 import { RowOutline, useRowOutline } from "../lib/rowOutline";
-import { skipTagline } from "../lib/taglineSkip";
+import { passTagline } from "../lib/taglinePass";
 import { DotWave } from "./DotWave";
 
 // Opens a company's row and scrolls the directory to it, from anywhere on the
@@ -17,6 +17,15 @@ export function showLaunch(id: string) {
 // How far below the top of the screen a row shown by `showLaunch` lands, in
 // rem: clear of the logo and the top blur (.top-blur's --reach).
 const SHOW_TOP = 16;
+
+// true: any number of rows can be open at once. false: opening one closes the last.
+const MULTIPLE_OPEN: boolean = false;
+
+// On phones the top row, the latest launch, opens by itself, once. It waits until
+// the list is this far (% of the screen's height) from coming into view: early
+// enough to be open by the time it's seen, but not while the top of the page is
+// still loading.
+const AUTO_OPEN_AHEAD = 50;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -459,13 +468,23 @@ function Row({
     if (strip.tiles.current?.dataset.dragged === undefined) setZoomed(item);
   };
 
-  // Videos only play while their row is open.
+  // Videos only play while their row is open and they're on screen themselves, so
+  // several open rows cost no more than what shows of them.
   useEffect(() => {
-    const videos = strip.tiles.current?.querySelectorAll("video") ?? [];
-    videos.forEach((video) => {
-      if (open) video.play().catch(() => {});
-      else video.pause();
+    if (!open) return;
+    const videos = [...(strip.tiles.current?.querySelectorAll("video") ?? [])];
+    const onScreen = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        const video = target as HTMLVideoElement;
+        if (isIntersecting) video.play().catch(() => {});
+        else video.pause();
+      }
     });
+    videos.forEach((video) => onScreen.observe(video));
+    return () => {
+      onScreen.disconnect();
+      videos.forEach((video) => video.pause());
+    };
   }, [open, strip.tiles]);
 
   return (
@@ -561,19 +580,41 @@ function Row({
 export function Launches({ launches }: { launches: Launch[] }) {
   const section = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  // Only one row is open at a time; opening another closes it.
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openIds, setOpenIds] = useState<string[]>([]);
   const heights = useRef<number[]>(launches.map(() => 0)); // 0 closed, 1 open
+  const held = useRef<string | null>(null); // the row last clicked, which stays put on screen
   const { outline, trackPointer, enterRow, leaveList, followHovered } = useRowOutline();
 
-  const toggle = (id: string) => setOpenId((current) => (current === id ? null : id));
+  const show = (id: string) =>
+    setOpenIds((current) => (MULTIPLE_OPEN ? [...current.filter((other) => other !== id), id] : [id]));
+  const toggle = (id: string) => {
+    held.current = id;
+    if (openIds.includes(id)) setOpenIds((current) => current.filter((other) => other !== id));
+    else show(id);
+  };
 
   // Eases each row's image strip toward open or closed.
   useEffect(() => {
     const strips = [...(list.current?.querySelectorAll<HTMLElement>(".launch-strip") ?? [])];
-    const targets = launches.map((launch) => (launch.id === openId ? 1 : 0));
+    const targets = launches.map((launch) => (openIds.includes(launch.id) ? 1 : 0));
     const current = heights.current;
-    const write = () => {
+    // The clicked row stays where it is on screen: as a row above it closes, the
+    // page scrolls along by as much. Only by what `change` moved it, so it can still
+    // be scrolled meanwhile. `drift` is what a browser that scrolls in whole px left over.
+    const holdRow = strips.find((_, i) => launches[i].id === held.current)?.parentElement;
+    let drift = 0;
+    const holding = (change: () => void) => {
+      if (!holdRow) return change();
+      const top = () => holdRow.getBoundingClientRect().top;
+      const target = top() - drift;
+      change();
+      const moved = top() - target;
+      if (Math.abs(moved) < 0.01) return;
+      window.scrollBy({ top: moved, behavior: "instant" });
+      drift = top() - target;
+      if (Math.abs(drift) > 1) drift = 0; // the end of the page
+    };
+    const resizeStrips = () => {
       strips.forEach((strip, i) => {
         const full = strip.firstElementChild instanceof HTMLElement ? strip.firstElementChild.offsetHeight : 0;
         strip.style.height = `${(current[i] * full).toFixed(2)}px`;
@@ -581,6 +622,9 @@ export function Launches({ launches }: { launches: Launch[] }) {
         // clicked open or closed (see the ResizeObserver below).
         strip.toggleAttribute("data-settled", current[i] === 1);
       });
+    };
+    const write = () => {
+      holding(resizeStrips);
       followHovered();
     };
     // An open row's content changes height when an image is clicked open or closed.
@@ -647,26 +691,27 @@ export function Launches({ launches }: { launches: Launch[] }) {
       resize.disconnect();
       stopFollowing();
     };
-  }, [openId]);
+  }, [openIds]);
 
-  // showLaunch: opens the row and scrolls it near the top of the screen. A row
-  // open above it closes as the page scrolls, so the target allows for the
-  // height it's about to lose.
+  // showLaunch: opens the row and scrolls it near the top of the screen. Without
+  // MULTIPLE_OPEN a row open above it closes as the page scrolls, so the target
+  // allows for the height it's about to lose.
   useEffect(() => {
     const onShow = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
       const rows = [...(list.current?.querySelectorAll<HTMLElement>(".launch-row") ?? [])];
       const index = rows.findIndex((row) => row.dataset.id === id);
       if (index < 0) return;
-      // Before measuring: it takes the tagline's pinned scroll out of the page.
-      skipTagline();
+      // So the tagline doesn't play as the page goes by it.
+      passTagline();
       const lost = rows
         .slice(0, index)
-        .filter((row) => row.dataset.open === "true")
+        .filter((row) => !MULTIPLE_OPEN && row.dataset.open === "true")
         .reduce((sum, row) => sum + (row.querySelector<HTMLElement>(".launch-strip")?.offsetHeight ?? 0), 0);
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const top = rows[index].getBoundingClientRect().top + window.scrollY - lost - SHOW_TOP * rem;
-      setOpenId(id);
+      held.current = null; // it scrolls there itself
+      show(id);
       window.scrollTo({
         top: Math.max(0, top),
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
@@ -674,6 +719,24 @@ export function Launches({ launches }: { launches: Launch[] }) {
     };
     window.addEventListener(SHOW_EVENT, onShow);
     return () => window.removeEventListener(SHOW_EVENT, onShow);
+  }, []);
+
+  // Opens the top row on phones, unless another is already open (a card's
+  // label, which gets here by showLaunch).
+  useEffect(() => {
+    const el = list.current;
+    const top = launches[0]?.id;
+    if (!el || !top) return;
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        near.disconnect();
+        if (matchMedia("(max-width: 899px)").matches) setOpenIds((current) => (current.length ? current : [top]));
+      },
+      { rootMargin: `0px 0px ${AUTO_OPEN_AHEAD}% 0px` },
+    );
+    near.observe(el);
+    return () => near.disconnect();
   }, []);
 
   // The entrance. Each row fades in as it scrolls into view (that part is in
@@ -715,7 +778,7 @@ export function Launches({ launches }: { launches: Launch[] }) {
       <div className="launches-table">
         <ul className="launch-list" ref={list} onPointerMove={trackPointer} onPointerLeave={leaveList}>
           {launches.map((launch) => (
-            <Row key={launch.id} launch={launch} open={openId === launch.id} onToggle={toggle} onEnter={enterRow} />
+            <Row key={launch.id} launch={launch} open={openIds.includes(launch.id)} onToggle={toggle} onEnter={enterRow} />
           ))}
           <RowOutline outline={outline} />
         </ul>

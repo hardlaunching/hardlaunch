@@ -5,6 +5,7 @@ import { useFollow } from "../lib/useFollow";
 import { onHoverOffSfx, onHoverSfx } from "../lib/sfx";
 import { shineLogo } from "../lib/shine";
 import { navigate } from "../lib/route";
+import { TOUCH } from "../lib/touch";
 
 // What the balloons do once the intro lets them go:
 //   "orbit": they circle the logo and text at the top of the page, float up
@@ -19,6 +20,13 @@ export const BALLOON_DEFAULT: "orbit" | "float" = "float";
 // rule also has these numbers, to place the logo before this runs.
 const DESKTOP = { start: 5.2, end: 2.4, scale: 0.3795, distance: 30 };
 const PHONE = { start: 6.7, end: 1.2, scale: 0.4667, distance: 16 };
+
+// On phones and touch screens it doesn't follow the scroll, which a script can only
+// do in steps there. It goes between the two in one go (.site-logo's transition in
+// styles.css), as the page passes these, in px: back a little later than away, so
+// it never flips back and forth.
+const TUCK_AT = 20;
+const UNTUCK_AT = 6;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -42,17 +50,24 @@ export function Logo({
     const el = logoRef.current;
     if (!el) return;
     const phone = matchMedia("(max-width: 899px)");
+    const touch = matchMedia(TOUCH);
     let frame = 0;
+    let tucked = false;
+    let drawn = "";
 
     const apply = () => {
       frame = 0;
       const config = phone.matches ? PHONE : DESKTOP;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const linear = compact ? 1 : Math.min(1, Math.max(0, window.scrollY / (config.distance * rem)));
+      tucked = window.scrollY > (tucked ? UNTUCK_AT : TUCK_AT);
+      const scrolled = touch.matches ? Number(tucked) : window.scrollY / (config.distance * rem);
+      const linear = compact ? 1 : Math.min(1, Math.max(0, scrolled));
       const eased = linear * linear * (3 - 2 * linear);
       const y = lerp(config.start, config.end, eased) * rem;
       const scale = lerp(1, config.scale, eased);
-      el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+      const transform = `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+      if (transform === drawn) return;
+      el.style.transform = drawn = transform;
     };
     const request = () => {
       frame ||= requestAnimationFrame(apply);

@@ -22,11 +22,14 @@ export function BottomBlur({ waits = false }: { waits?: boolean }) {
     const el = band.current;
     if (!el) return;
     let frame = 0;
+    let drawn = -1;
     const apply = () => {
       frame = 0;
       const below = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
       const built = waits ? (window.scrollY - WAIT.from) / (WAIT.to - WAIT.from) : 1;
       const t = Math.min(1, Math.max(0, Math.min(built, below / FADE_OVER)));
+      if (t === drawn) return; // the same as it is: nothing to redraw
+      drawn = t;
       // Eased, and scaling the blur rather than the band's opacity, as at the top.
       el.style.setProperty("--strength", (t * t * (3 - 2 * t)).toFixed(3));
       // A blur of nothing still costs four passes over the page every frame.
