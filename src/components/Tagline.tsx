@@ -520,6 +520,7 @@ export function TaglineBelow({ assets }: { assets: TaglineAsset[] }) {
               style={
                 {
                   "--order": order,
+                  "--ratio": asset.ratio,
                   "--x": slot.at?.[0],
                   "--y": slot.at?.[1],
                   "--w": slot.at?.[2],

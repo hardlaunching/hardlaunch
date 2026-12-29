@@ -1,16 +1,17 @@
 import { TAGLINE_WORDS, type TaglineAsset, type TaglineFrame } from "../data/tagline";
 import type { TAGLINE_ASSETS_QUERY_RESULT } from "../../sanity.types";
 import type { SanityImageSource } from "@sanity/image-url";
-import { urlFor } from "./image";
+import { ratioOf, urlFor } from "./image";
 
 // Each frame's opening, width over height, so the crop is made around the
-// hotspot set in the Studio. Merch is a cut-out, shown whole.
+// hotspot set in the Studio. Merch is a cut-out, shown whole, and the image
+// frame stretches to its picture.
 const ASPECT: Record<TaglineFrame, number | null> = {
   video: 306 / 173,
   site: 275 / 176,
   zine: 11 / 7,
   polaroid: 263 / 169,
-  image: 1.8,
+  image: null,
   merch: null,
 };
 
@@ -28,7 +29,16 @@ export function toTaglineAssets(result: TAGLINE_ASSETS_QUERY_RESULT): TaglineAss
   return TAGLINE_WORDS.flatMap((word) =>
     (result?.[word] ?? []).flatMap(({ _key, kind, caption, image }) =>
       kind && image?.asset
-        ? [{ id: `${word}-${_key}`, word, frame: kind, src: framedUrl(image, kind, WIDTH), caption: caption ?? "" }]
+        ? [
+            {
+              id: `${word}-${_key}`,
+              word,
+              frame: kind,
+              src: framedUrl(image, kind, WIDTH),
+              caption: caption ?? "",
+              ratio: kind === "image" ? ratioOf(image) : undefined,
+            },
+          ]
         : [],
     ),
   );

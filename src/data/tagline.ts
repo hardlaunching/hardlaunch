@@ -8,4 +8,13 @@ export type TaglineWord = (typeof TAGLINE_WORDS)[number];
 // "image", the blog's captioned one (CoverFrame.tsx).
 export type TaglineFrame = "video" | "zine" | "site" | "merch" | "polaroid" | "image";
 
-export type TaglineAsset = { id: string; word: TaglineWord; frame: TaglineFrame; src: string; caption: string };
+// `ratio` is the picture's width over height, for the "image" frame, which takes
+// its shape. The others are a fixed shape, and the picture is cropped to it.
+export type TaglineAsset = {
+  id: string;
+  word: TaglineWord;
+  frame: TaglineFrame;
+  src: string;
+  caption: string;
+  ratio?: number;
+};

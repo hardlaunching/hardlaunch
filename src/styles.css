@@ -2143,6 +2143,13 @@ html[data-riso="assets"] .site-logo img {
   container-type: inline-size;
 }
 
+/* The image frame takes its picture's shape (--ratio, width over height). One
+   that's taller than it is wide is narrower, so it's no taller than a square one
+   and stays clear of the text. */
+.tagline-asset[data-frame="image"] {
+  width: calc(var(--w) * min(1, var(--ratio, 1)) * var(--u));
+}
+
 /* A square cut-out: narrower, so it's no taller than the rest. */
 .tagline-asset[data-frame="merch"] {
   width: calc(var(--w) * 0.7 * var(--u));
@@ -2173,6 +2180,9 @@ html[data-riso="assets"] .site-logo img {
   --ring: 3.15cqw;
   --chin: 9.9cqw;
   --tuck: 0.5cqw;
+  /* The picture's own height at this width, and the ring and strip around it. */
+  height: calc((100cqw - 2 * (var(--ring) - var(--tuck))) / var(--ratio, 1.8) + var(--ring) + var(--chin) - 2 * var(--tuck));
+  aspect-ratio: auto;
   margin: 0;
   border-radius: 4cqw;
 }
@@ -2589,6 +2599,10 @@ html[data-riso="assets"] .site-logo img {
 
   .tagline-asset[data-frame="merch"] {
     width: calc(9 * var(--u));
+  }
+
+  .tagline-asset[data-frame="image"] {
+    width: calc(12 * min(1, var(--ratio, 1)) * var(--u));
   }
 
   .tagline-asset .media-year,
